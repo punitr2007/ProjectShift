@@ -1,0 +1,24 @@
+plugins { id "com.android.application" }
+
+// Native libraries are built with CMake (see README.md) and collected into jniLibs.
+def sdlJava = "../../rexglue-sdk/thirdparty/sdl3/android-project/app/src/main/java"
+
+android {
+    namespace "local.nfsshift.recomp"
+    compileSdk 34
+    defaultConfig {
+        applicationId "local.nfsshift.recomp"
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName "0.1"
+        ndk { abiFilters((project.findProperty("abi") ?: "arm64-v8a").toString()) }
+    }
+    sourceSets.main.java.srcDirs += sdlJava
+    // The SDK finds its GPU and audio plugins as files next to librexbase.so.
+    packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += "**/*.so" } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Collects the native libraries and builds the debug APK. Run from this folder in Git Bash.
+#   sh build-apk.sh            arm64-v8a, from native/ (phones)
+#   ABI=x86_64 sh build-apk.sh x86_64, from native-x86_64/ (the PC emulator)
+set -e
+ABI=${ABI:-arm64-v8a}
+case $ABI in
+  arm64-v8a) SDKOUT=linux-arm64; TRIPLE=aarch64-linux-android; NATIVE=native;;
+  x86_64) SDKOUT=linux-amd64; TRIPLE=x86_64-linux-android; NATIVE=native-x86_64;;
+  *) echo "unknown ABI $ABI"; exit 1;;
+esac
+JNI=app/src/main/jniLibs/$ABI
+NDK=${NDK:-C:/Android/Sdk/ndk/29.0.14206865}
+rm -rf app/src/main/jniLibs && mkdir -p "$JNI"
+find $NATIVE ../rexglue-sdk/out/$SDKOUT -name '*.so' -exec cp {} "$JNI/" \;
+cp "$NDK/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/$TRIPLE/libc++_shared.so" "$JNI/"
+for f in "$JNI"/*.so; do "$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe" --strip-unneeded "$f"; done
+JAVA_HOME="${JAVA_HOME:?set JAVA_HOME to a JDK 21}" "${GRADLE:-gradle}" --no-daemon -Pabi=$ABI :app:assembleDebug
+ls -l app/build/outputs/apk/debug/*.apk

@@ -1,0 +1,61 @@
+# Need for Speed: SHIFT (Xbox 360 Retail, Title ID 454108B4)
+# Function overrides for ReXGlue v0.15.0+
+#
+# 19 entries carried over from earlier decompilation work
+# plus newly verified entries from static PE/.pdata analysis of default.pe.
+
+[functions]
+# Null-conditional virtual dispatcher (48 bytes)
+"0x8233D0F8" = {}
+# Conditional virtual dispatcher (60 bytes)
+"0x823270D0" = {}
+# Null/state helper entry
+"0x8233D128" = {}
+# 68-byte conditional dispatcher (states 0..3)
+"0x82341198" = {}
+# Pointer-adjusting retail thunk
+"0x82B9DD08" = {}
+# Adjustor thunk: addi r3,r3,-4; b 0x82BA2840
+"0x82BA27C0" = {}
+# Nested indirect retail dispatch entry
+"0x82BA3188" = {}
+# Field-load thunk to registered helper
+"0x8265BE68" = {}
+# Retail startup callback entry
+"0x82D365A0" = {}
+# Constant-return leaf helper (li r3, 22; blr)
+"0x8233BBE0" = {}
+# Field-load thunk to registered helper
+"0x82D1BB90" = {}
+# One-argument virtual thunk
+"0x82C8C5F8" = {}
+# Zero-argument virtual thunk (li r6, 0; b 0x82C98C58)
+"0x82C9A888" = {}
+# Conditional status helper
+"0x82BED948" = {}
+# Store-and-return helper (stw r4, 0x314(r3); blr)
+"0x82648438" = {}
+# Object flag-update leaf helper
+"0x8230A2B8" = {}
+# Adjustor thunk ending in b 0x82661C28
+"0x8264F560" = {}
+# Adjacent adjustor thunk ending in b 0x82661C48
+"0x8264F570" = {}
+# Thunk: li r6, 1; b 0x8264D9D0
+"0x8264F580" = {}
+
+# --- Added from 2026-12-14 static PE/.pdata analysis ---
+# Fiber thunk at 0x826F0E60 (4-byte: b 0x826FF380) needs a FunctionNode so [shim] SwitchToFiber binds cleanly
+"0x826F0E60" = { size = 0x4 }
+# P1 MainMenu scene gate clear (vtable 0x8211E280 +0x14, clears scene+8, ends at blr 0x82DD9018)
+"0x82DD8FF8" = { size = 0x24, name = "MainMenuScene_ClearGate" }
+# Target of tail branch at 0x8230A2B4 (inside adjustor thunk 0x8230A2B0), ends at blr 0x8230E568
+"0x8230E4A0" = { size = 0xCC }
+
+# Xbox 360 XDK cooperative fiber routines (must run via host fiber shims so PPCContext + host stacks swap properly)
+[shim]
+ConvertThreadToFiber = 0x826F0C40
+ConvertFiberToThread = 0x826F0CD0
+CreateFiber = 0x826F0D20
+DeleteFiber = 0x826F0E00
+SwitchToFiber = 0x826F0E60
