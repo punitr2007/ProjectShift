@@ -97,3 +97,7 @@ See [docs/android.md](docs/android.md). It needs the patch in [sdk-patches/](sdk
 ## Credits
 
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) does the recompilation and provides the runtime (its patch here stays under its BSD 3-Clause license). The GPU emulation in it derives from Xenia.
+
+## License
+
+[MIT](LICENSE) for the code and documentation in this repository. It grants no rights to the game. The patch in [sdk-patches/](sdk-patches/) modifies the ReXGlue SDK and stays under the SDK's BSD 3-Clause license.
