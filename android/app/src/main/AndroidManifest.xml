@@ -7,21 +7,30 @@
 
     <application
         android:label="SHIFT Recomp"
+        android:icon="@mipmap/icon"
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:appCategory="game"
         android:largeHeap="true">
         <activity
-            android:name=".GameActivity"
+            android:name=".MenuActivity"
             android:exported="true"
-            android:screenOrientation="landscape"
-            android:launchMode="singleInstance"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
-            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- In a process of its own, as the game cannot start a second time in one. Exported for test runs from adb. -->
+        <activity
+            android:name=".GameActivity"
+            android:process=":game"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
     </application>
 </manifest>

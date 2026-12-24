@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A rev counter with a rim of kerb stones. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#D8352A" android:strokeWidth="9" android:pathData="M30.43,70.17A27,27 0 0 1 27.07,58.95" />
+    <path android:strokeColor="#EDF1EE" android:strokeWidth="9" android:pathData="M27.03,58.19A27,27 0 0 1 29.06,46.65" />
+    <path android:strokeColor="#D8352A" android:strokeWidth="9" android:pathData="M29.36,45.96A27,27 0 0 1 36.36,36.56" />
+    <path android:strokeColor="#EDF1EE" android:strokeWidth="9" android:pathData="M36.94,36.08A27,27 0 0 1 47.41,30.82" />
+    <path android:strokeColor="#D8352A" android:strokeWidth="9" android:pathData="M48.14,30.64A27,27 0 0 1 59.86,30.64" />
+    <path android:strokeColor="#EDF1EE" android:strokeWidth="9" android:pathData="M60.59,30.82A27,27 0 0 1 71.06,36.08" />
+    <path android:strokeColor="#D8352A" android:strokeWidth="9" android:pathData="M71.64,36.56A27,27 0 0 1 78.64,45.96" />
+    <path android:strokeColor="#EDF1EE" android:strokeWidth="9" android:pathData="M78.94,46.65A27,27 0 0 1 80.97,58.19" />
+    <path android:strokeColor="#D8352A" android:strokeWidth="9" android:pathData="M80.93,58.95A27,27 0 0 1 77.57,70.17" />
+    <path android:strokeColor="#EDF1EE" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M50.47,61.85L64.58,42.44" />
+    <path android:fillColor="#D8352A" android:pathData="M49,57a5,5 0 1 0 10,0a5,5 0 1 0 -10,0" />
+</vector>
