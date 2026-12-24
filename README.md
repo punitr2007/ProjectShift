@@ -12,9 +12,9 @@
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Assets](https://img.shields.io/badge/game%20files-not%20included-lightgrey)
 
-[![A lap of Brands Hatch on a phone](media/preview.webp)](media/gameplay.mp4)
+[![A lap of Brands Hatch on a phone](media/preview.webp)](https://github.com/punitr2007/ProjectShift/raw/main/media/gameplay.mp4)
 
-*A whole lap on an iQOO Neo 10R, 75 seconds. The game's own AI drives. [Watch it with sound](media/gameplay.mp4).*
+*Brands Hatch on an iQOO Neo 10R. The game's own AI drives. [Download the whole lap with sound](https://github.com/punitr2007/ProjectShift/raw/main/media/gameplay.mp4) (75 seconds, 22 MB).*
 
 </div>
 
@@ -62,10 +62,10 @@ videos are skipped.
 
 ## Pictures
 
-| | |
-|---|---|
-| ![Cockpit view](media/race-cockpit.jpg) | ![Outside view](media/race-outside.jpg) |
-| ![Touch controls on a phone](media/race-touch.jpg) | ![Start menu of the Android app](media/start-menu.jpg) |
+<p>
+<img src="media/race-cockpit.jpg" width="49%" alt="Cockpit view"> <img src="media/race-outside.jpg" width="49%" alt="Outside view">
+<img src="media/race-touch.jpg" width="49%" alt="Touch controls on a phone"> <img src="media/start-menu.jpg" width="49%" alt="Start menu of the Android app">
+</p>
 
 ## On a phone
 
@@ -89,9 +89,9 @@ The first version ran at 10. [docs/performance.md](docs/performance.md) tells wh
 
 ```mermaid
 flowchart LR
-  A[Your disc image] -->|tools/extract.ps1| B[game/]
-  B -->|rexglue codegen| C[project/generated/ C++]
-  C -->|Clang + ReXGlue runtime| D[nfs_shift.exe / libmain.so]
+  A["Your disc image"] -->|"tools/extract.ps1"| B["game/"]
+  B -->|"rexglue codegen"| C["project/generated/ (C++)"]
+  C -->|"Clang + ReXGlue runtime"| D["nfs_shift.exe or libmain.so"]
 ```
 
 The console's PowerPC code becomes C++ and then native code. The [ReXGlue](https://github.com/rexglue/rexglue-sdk) runtime
