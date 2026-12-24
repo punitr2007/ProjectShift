@@ -1,9 +1,12 @@
 // nfs_shift - ReXGlue Recompiled Project
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -11,10 +14,15 @@
 #include <vector>
 
 #include <rex/app/title_app.h>
+#include <rex/apu/audio_system.h>
+#include <rex/chrono.h>
 #include <rex/gpu/graphics_system.h>
 #include <rex/hid/input_system.h>
 #include <rex/hid/pad.h>
 #include <rex/input_keys.h>
+#include <rex/kernel/guest_memory.h>
+#include <rex/kernel/object/notification_broadcaster.h>
+#include <rex/kernel/title_runtime.h>
 #include <rex/platform.h>
 #include <rex/logging/log_category.h>
 #include <rex/result.h>
@@ -23,6 +31,12 @@
 #include <rex/ui/ui_system.h>
 
 #include "generated/default/nfs_shift_init.h"
+#include "race_start.h"
+#include "video_options.h"
+
+#if REX_PLATFORM_ANDROID
+#include <jni.h>
+#endif
 
 namespace {
 
@@ -53,7 +67,7 @@ struct KeybindDefault {
 // Menus navigate via Left Stick (W/S/A/D and Arrow keys) or D-Pad (Numpad 8/2/4/6, Shift+Arrows),
 // confirm with Space/Return, and go back with Backspace/N.
 // Driving uses W/Up (gas), S/Down (brake/reverse), A/Left & D/Right (steer),
-// Space (handbrake), N (nitrous), Q/E (shift down/up), C/V (camera/look back).
+// Space (handbrake), N (nitrous), C/V (shift down/up), Q/E (camera/look back). This is the game's "Config 1".
 constexpr auto kShiftKeybinds = std::to_array<KeybindDefault>({
     {"hid.keybind_right_trigger", "W,Up"},
     {"hid.keybind_left_trigger", "S,Down"},
@@ -130,7 +144,75 @@ class ShiftInputSettings final : public rex::SettingOwner {
               "Test script of timed button presses, in seconds since start, for benchmarks. "
               "\"20:start,26:a,40-60:rt\" presses START at 20 s, A at 26 s and holds gas from 40 to "
               "60 s. Buttons: a b x y start back up down left right lb rb lt rt");
+  REX_SETTING(bool, start_in_race, false,
+              "Test runs: answer the boot screens and the menu by itself until the first career race "
+              "starts. Needs a profile without progress",
+              rex::kNoSave);
+  REX_SETTING(bool, ai_driver, false,
+              "Test runs: the computer drives the player's car",
+              rex::kNoSave);
+  REX_SETTING(std::filesystem::path, benchmark, "",
+              "Start in the first career race with start_in_race and ai_driver, measure it, and write the average "
+              "frame rate and that of the slowest second to this file",
+              rex::kNoSave);
 };
+
+class ShiftVideoSettings final : public rex::SettingOwner {
+ public:
+  ShiftVideoSettings() : SettingOwner("shift_video") {}
+
+  REX_SETTING(i32, msaa, 4,
+              "Samples per pixel of the 3D scene: 4 as on the console, 2, or 0. At 720 lines the console draws the "
+              "scene in three strips with 4 samples and two with 2, because it does not fit its video memory "
+              "otherwise. With 0 it is drawn once, which is far less work for a phone",
+              rex::Allowed("4", "2", "0"), rex::kRequiresRestart);
+  REX_SETTING(i32, scene_height, 720,
+              "Lines the 3D scene is drawn with, always 16:9. The game enlarges it to 1280x720 and draws the "
+              "gauges and menus on top at full size",
+              rex::Allowed("720", "648", "576", "504", "432", "360"), rex::kRequiresRestart);
+  REX_SETTING(i32, frame_rate, 30,
+              "Most frames per second. The console game stops at 30. Its clock and physics do not depend on it",
+              rex::Allowed("30", "40", "45", "60", "90", "120"), rex::kRequiresRestart);
+  REX_SETTING(i32, shadow_size, 1024, "Width and height of the shadow maps, 1024 on the console",
+              rex::Allowed("1024", "512", "256"), rex::kRequiresRestart);
+  REX_SETTING(i32, mirrors, 1, "Draw the mirrors' picture in every nth frame, 0 for never", rex::Range{0, 4},
+              rex::kRequiresRestart);
+  REX_SETTING(i32, reflections, 1, "Renew the surroundings the cars reflect in every nth frame, 0 for never",
+              rex::Range{0, 4}, rex::kRequiresRestart);
+  REX_SETTING(bool, motion_blur, true, "Blur by movement", rex::kRequiresRestart);
+};
+
+/** Height of the strips a scene is drawn in: its color and depth share the console's 2048 tiles of 80x16 samples. */
+constexpr u32 GetSceneStripHeight(u32 width, u32 height, u32 samples) {
+  const u32 pitch_tiles = (width * (samples == 4 ? 2 : 1) + 79) / 80;
+  const u32 max_height = 1024 / pitch_tiles * 16 / (samples ? 2 : 1);
+  const u32 strip_count = (height + max_height - 1) / max_height;
+  return ((height + strip_count - 1) / strip_count + 31) & ~31u;
+}
+// The game's own values, in entries 5 and 1 of its table.
+static_assert(GetSceneStripHeight(1280, 720, 4) == 256 && GetSceneStripHeight(1280, 720, 2) == 384);
+static_assert(GetSceneStripHeight(1280, 720, 0) >= 720);
+
+/**
+ * Changes the scene part of the entry the renderer uses in its table of screen layouts (entry 14 of 0x82037AF8,
+ * chosen in sub_8264C858): width, height, samples (0, 1 for 2x, 2 for 4x), a zero, the strip count and the strips.
+ * The game makes its 1280x720 picture from that, as its entry 11 does from a scene of 1024x600.
+ */
+rex::Result<void> SetSceneLayout(rex::kernel::GuestMemory& memory, u32 height, u32 samples) {
+  constexpr u32 kScene = 0x820384F4;
+  const u32 width = height * 16 / 9;
+  const u32 strip_height = GetSceneStripHeight(width, height, samples);
+  std::vector<u32> words = {width, height, samples / 2, 0, (height + strip_height - 1) / strip_height};
+  for (u32 top = 0; top < height; top += strip_height) {
+    words.insert(words.end(), {0, top, width, std::min(top + strip_height, height)});
+  }
+  // The table is in the read only part of the game's image.
+  REX_TRY_VOID(memory.Protect(kScene, u32(words.size() * 4), rex::kernel::GuestProtect::kReadWrite));
+  for (size_t i = 0; i < words.size(); ++i) {
+    REX_TRY_VOID(memory.Store(kScene + u32(i * 4), rex::be_u32(words[i])));
+  }
+  return rex::Ok();
+}
 
 // One step of the test script: a keyboard key held between two times.
 struct ScriptStep {
@@ -201,11 +283,38 @@ std::vector<ScriptStep> ParseScript(std::string_view text) {
 
 class NfsShiftApp : public rex::app::TitleApp {
  public:
-  NfsShiftApp() : TitleApp("nfs_shift", GetRecompiledModule()) {}
+  NfsShiftApp() : TitleApp("nfs_shift", GetRecompiledModule()) { instance_ = this; }
+
+  /** The running app, null before it starts. */
+  static NfsShiftApp* GetInstance() { return instance_; }
+
+  f64 GetFrameRate() { return title_.load() ? GetGraphics().GetFrameStats().fps : 0.0; }
+
+  /** Whether the player is in a race that is neither paused nor over. */
+  static bool IsDriving() {
+    using Clock = std::chrono::steady_clock;
+    return !g_is_paused && g_is_player_driving &&
+           Clock::now().time_since_epoch() - Clock::duration(g_last_race_frame.load()) < std::chrono::seconds(1);
+  }
+
+  bool IsBenchmarkDone() const { return is_benchmark_done_; }
+
+#if REX_PLATFORM_ANDROID
+  /** Stops the game while the app is in the background, and tells it as for the console's Guide button. */
+  void SetInBackground(bool in_background) {
+    g_in_background = in_background;
+    rex::Clock::SetGuestClockStopped(in_background);
+    constexpr rex::kernel::XNotificationID kSystemUI = 0x9;  // XN_SYS_UI
+    if (rex::kernel::TitleRuntime* title = title_) {
+      title->GetNotificationBroadcaster().BroadcastNotification(kSystemUI, in_background);
+    }
+  }
+#endif
 
  protected:
   rex::Result<void> OnConfigure(rex::SettingsRegistry& settings) override {
     REX_TRY_VOID(settings.Register(shift_input_));
+    REX_TRY_VOID(settings.Register(shift_video_));
     // Android only has Vulkan, so use it on every platform. --gpu.driver=d3d12 still overrides.
     REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, "gpu.driver", "vulkan"));
     // Support both SDL3 and Windows XInput gamepads in priority order.
@@ -221,6 +330,22 @@ class NfsShiftApp : public rex::app::TitleApp {
       REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, kb.setting, kb.binding));
     }
     return rex::Ok();
+  }
+
+  rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime& title) override {
+    const i32 height = shift_video_.scene_height.Get(), samples = shift_video_.msaa.Get();
+    if (height != 720 || samples != 4) {
+      REX_TRY_VOID(SetSceneLayout(title.GetGuestMemory(), u32(height), u32(samples)));
+    }
+    g_video_options = {shift_video_.shadow_size.Get(), shift_video_.mirrors.Get(), shift_video_.reflections.Get(),
+                       shift_video_.motion_blur.Get()};
+    if (const i32 frame_rate = shift_video_.frame_rate.Get(); frame_rate != 30) {
+      // The game shows a picture at every second vertical blank.
+      REX_TRY_VOID(GetGraphics().GetSettings().vblank_rate.Set(rex::SettingLayer::kRuntime, 2.0 * frame_rate));
+    }
+    g_is_ai_driving = shift_input_.ai_driver.Get() || !shift_input_.benchmark.Get().empty();
+    title_ = &title;
+    return TitleApp::OnTitleLaunch(title);
   }
 
   rex::Result<void> OnInit() override {
@@ -252,20 +377,33 @@ class NfsShiftApp : public rex::app::TitleApp {
     }
     auto last_report = std::chrono::steady_clock::now();
     const auto run_start = last_report;
+    u64 last_audio_gaps = 0;
     script_ = ParseScript(shift_input_.script.Get());
     if (!script_.empty()) {
       REXHID_INFO("shift_input.script: {} steps", script_.size());
     }
+    if (shift_input_.start_in_race.Get() || !shift_input_.benchmark.Get().empty()) {
+      g_race_start = RaceStart::kWanted;
+    }
     while (RunFrame()) {
-      RunScript(std::chrono::duration<double>(std::chrono::steady_clock::now() - run_start).count());
+      const double seconds =
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - run_start).count();
+      RunScript(seconds);
+      RunBootPresses(seconds);
       SyncModeOnUIThread();
+      if (!shift_input_.benchmark.Get().empty()) {
+        RunBenchmark();
+      }
       // Frame rate in the log every 2 s, to measure performance on phones.
       const auto now = std::chrono::steady_clock::now();
       if (now - last_report >= std::chrono::seconds(2)) {
         last_report = now;
         const rex::gpu::FrameStats stats = GetGraphics().GetFrameStats();
-        REXHID_INFO("perf: {:.0f} fps, {:.1f} ms per frame, {} frames", stats.fps,
-                    stats.frame_time_ms, stats.frame_count);
+        const rex::apu::AudioStats audio = GetAudio().GetStats();
+        REXHID_INFO("perf: {:.0f} fps, {:.1f} ms per frame, {} frames, audio: {} gaps, {} blocks waiting, {:.0f} ms late",
+                    stats.fps, stats.frame_time_ms, stats.frame_count, audio.underruns - last_audio_gaps,
+                    audio.queued_frames, audio.latency_us / 1000.0);
+        last_audio_gaps = audio.underruns;
       }
     }
   }
@@ -276,6 +414,34 @@ class NfsShiftApp : public rex::app::TitleApp {
   }
 
  private:
+  // shift_input.benchmark: 20 seconds of the race, from 12 seconds after its first picture, when its textures are loaded.
+  void RunBenchmark() {
+    using Seconds = std::chrono::duration<f64>;
+    if (is_benchmark_done_ || g_race_start != RaceStart::kVisible) {
+      return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const u64 frames = GetGraphics().GetFrameStats().frame_count;
+    if (benchmark_start_ == decltype(benchmark_start_){}) {
+      benchmark_start_ = benchmark_second_ = now + std::chrono::seconds(12);
+    }
+    if (now < benchmark_start_) {
+      benchmark_start_frames_ = benchmark_second_frames_ = frames;
+      return;
+    }
+    if (const f64 seconds = Seconds(now - benchmark_second_).count(); seconds >= 1.0) {
+      benchmark_lowest_ = std::min(benchmark_lowest_, f64(frames - benchmark_second_frames_) / seconds);
+      benchmark_second_ = now;
+      benchmark_second_frames_ = frames;
+    }
+    if (const f64 seconds = Seconds(now - benchmark_start_).count(); seconds >= 20.0) {
+      const f64 average = f64(frames - benchmark_start_frames_) / seconds;
+      REXHID_INFO("benchmark: {:.1f} fps on average, {:.1f} in the slowest second", average, benchmark_lowest_);
+      std::ofstream(shift_input_.benchmark.Get()) << average << ' ' << benchmark_lowest_ << '\n';
+      is_benchmark_done_ = true;
+    }
+  }
+
   // Presses and releases the script's keys as their times come, through the same path the touch
   // overlay and a keyboard use.
   void RunScript(double seconds) {
@@ -291,6 +457,25 @@ class NfsShiftApp : public rex::app::TitleApp {
       GetInput().OnInputEvent(event);
       REXHID_INFO("script: {} {} at {:.1f} s", step.name, want ? "down" : "up", seconds);
     }
+  }
+
+  // start_in_race: taps A and START in turn, one a second, until the race is entered. The language,
+  // title and profile screens each take one of them; loading times vary too much for a fixed script.
+  void RunBootPresses(double seconds) {
+    const bool active = g_race_start == RaceStart::kWanted;
+    const int second = static_cast<int>(seconds);
+    const bool down = active && seconds - second < 0.25;
+    if (down == boot_key_down_) {
+      return;
+    }
+    boot_key_down_ = down;
+    if (down) {
+      boot_key_ = second % 2 ? rex::VirtualKey::kSpace : rex::VirtualKey::kP;
+    }
+    rex::InputEvent event;
+    event.type = down ? rex::InputEvent::Type::kKeyDown : rex::InputEvent::Type::kKeyUp;
+    event.key = boot_key_;
+    GetInput().OnInputEvent(event);
   }
 
   // NOTE: Never call locking InputSystem methods (GetPadInfo / GetState) from the UI thread
@@ -406,8 +591,19 @@ class NfsShiftApp : public rex::app::TitleApp {
     }
   }
 
+  static inline NfsShiftApp* instance_ = nullptr;
+  std::atomic<rex::kernel::TitleRuntime*> title_ = nullptr;
+  std::chrono::steady_clock::time_point benchmark_start_{};
+  std::chrono::steady_clock::time_point benchmark_second_{};
+  u64 benchmark_start_frames_ = 0;
+  u64 benchmark_second_frames_ = 0;
+  f64 benchmark_lowest_ = 1000.0;
+  std::atomic<bool> is_benchmark_done_ = false;
   ShiftInputSettings shift_input_;
+  ShiftVideoSettings shift_video_;
   std::vector<ScriptStep> script_;
+  bool boot_key_down_ = false;
+  rex::VirtualKey boot_key_ = rex::VirtualKey::kSpace;
   std::atomic<ActiveInputMode> active_mode_{ActiveInputMode::kUnknown};
   std::atomic<ActiveInputMode> requested_mode_{ActiveInputMode::kUnknown};
   std::atomic<bool> stop_monitor_{false};
@@ -418,3 +614,24 @@ class NfsShiftApp : public rex::app::TitleApp {
 };
 
 REX_TITLE_APP(NfsShiftApp)
+
+#if REX_PLATFORM_ANDROID
+// GameActivity.java. Called on Android's UI thread.
+extern "C" JNIEXPORT jfloat JNICALL Java_local_nfsshift_recomp_GameActivity_getFrameRate(JNIEnv*, jclass) {
+  NfsShiftApp* app = NfsShiftApp::GetInstance();
+  return app ? jfloat(app->GetFrameRate()) : 0.0f;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_local_nfsshift_recomp_GameActivity_isDriving(JNIEnv*, jclass) {
+  return NfsShiftApp::IsDriving();
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_local_nfsshift_recomp_GameActivity_isBenchmarkDone(JNIEnv*, jclass) {
+  NfsShiftApp* app = NfsShiftApp::GetInstance();
+  return app && app->IsBenchmarkDone();
+}
+extern "C" JNIEXPORT void JNICALL Java_local_nfsshift_recomp_GameActivity_setInBackground(JNIEnv*, jclass,
+                                                                                        jboolean in_background) {
+  if (NfsShiftApp* app = NfsShiftApp::GetInstance()) {
+    app->SetInBackground(in_background);
+  }
+}
+#endif
