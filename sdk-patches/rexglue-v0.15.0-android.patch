@@ -1020,10 +1020,21 @@ index f9a7ef1a..5cd2451c 100644
  REX_VK_FUNCTION(vkGetDeviceQueue)
  REX_VK_FUNCTION(vkGetFenceStatus)
 diff --git a/src/gpu/xenos/host/vulkan/vulkan_device.cpp b/src/gpu/xenos/host/vulkan/vulkan_device.cpp
-index ce14b1b0..8ec5d8a7 100644
+index ce14b1b0..14ddcd35 100644
 --- a/src/gpu/xenos/host/vulkan/vulkan_device.cpp
 +++ b/src/gpu/xenos/host/vulkan/vulkan_device.cpp
-@@ -805,10 +805,14 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+@@ -563,6 +563,10 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+   REX_VK_LIMIT(maxImageDimensionCube)
+   REX_VK_LIMIT(maxImageArrayLayers)
+   REX_VK_LIMIT(maxStorageBufferRange)
++  if (properties.vendorID == 0x5143) {
++    // Shaders read zeros from a 512 MB range on Adreno 660 (driver 512.530), although the driver reports it as its limit.
++    device->properties_.maxStorageBufferRange = std::min(device->properties_.maxStorageBufferRange, UINT32_C(1) << 28);
++  }
+   REX_VK_LIMIT(maxSamplerAllocationCount)
+   REX_VK_LIMIT(maxPerStageDescriptorSamplers)
+   REX_VK_LIMIT(maxPerStageDescriptorStorageBuffers)
+@@ -805,10 +809,14 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
  #ifdef REXGLUE_ENABLE_PERF_COUNTERS
    PublishDeviceRunInfo(device->properties_, ext_1_2_KHR_driver_properties);
  #endif
@@ -1070,7 +1081,7 @@ index b767602b..c52f346e 100644
  
  }  // namespace vulkan
 diff --git a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
-index 315fe5dd..9e73249c 100644
+index 315fe5dd..a3e5eef9 100644
 --- a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
 +++ b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
 @@ -10,6 +10,7 @@
@@ -1103,7 +1114,7 @@ index 315fe5dd..9e73249c 100644
  #if REX_PLATFORM_GNU_LINUX
    if (instance_extensions.ext_KHR_wayland_surface) {
      type_flags |= gpu::Surface::kTypeFlagWaylandSurface;
-@@ -288,6 +297,18 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
+@@ -288,6 +297,22 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
      }
      VkResult vulkan_surface_create_result = VK_ERROR_UNKNOWN;
      switch (surface_type) {
@@ -1115,6 +1126,10 @@ index 315fe5dd..9e73249c 100644
 +        surface_create_info.pNext = nullptr;
 +        surface_create_info.flags = 0;
 +        surface_create_info.window = static_cast<ANativeWindow*>(android_surface.GetHWND());
++        if (surface_create_info.window == nullptr) {
++          // The player is leaving the app. XenosPresentation attaches the next window.
++          return SurfacePaintConnectResult::kFailure;
++        }
 +        vulkan_surface_create_result = ifn.vkCreateAndroidSurfaceKHR(
 +            instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
 +      } break;
@@ -1122,7 +1137,7 @@ index 315fe5dd..9e73249c 100644
  #if REX_PLATFORM_GNU_LINUX
        case gpu::Surface::kTypeIndexXCBWindow: {
          auto& xcb_window_surface = static_cast<const gpu::NativeSurface&>(new_surface);
-@@ -546,6 +567,9 @@ bool VulkanPresenter::DriverRefreshGuestOutput(
+@@ -546,6 +571,9 @@ bool VulkanPresenter::DriverRefreshGuestOutput(
    GuestOutputImageInstance& image_instance = guest_output_images_[mailbox_index];
    if (image_instance.image && (image_instance.image->GetExtent().width != frontbuffer_width ||
                                 image_instance.image->GetExtent().height != frontbuffer_height)) {
@@ -1132,7 +1147,7 @@ index 315fe5dd..9e73249c 100644
      guest_output_image_refresher_submission_tracker_.AwaitSubmissionCompletion(
          image_instance.last_refresher_submission);
      image_instance.image.reset();
-@@ -570,14 +594,23 @@ bool VulkanPresenter::DriverRefreshGuestOutput(
+@@ -570,14 +598,23 @@ bool VulkanPresenter::DriverRefreshGuestOutput(
    image_instance.last_refresher_submission =
        guest_output_image_refresher_submission_tracker_.GetCurrentSubmission();
    // The fence is signaled here, as a vkQueueSubmit fence signal covers all earlier commands.
@@ -1161,7 +1176,7 @@ index 315fe5dd..9e73249c 100644
        fence_acquisition.MarkFenceSignalFailed();
      }
    }
-@@ -1068,6 +1101,7 @@ Presenter::PaintResult VulkanPresenter::DriverPaintAndPresent(bool execute_ui_dr
+@@ -1068,6 +1105,7 @@ Presenter::PaintResult VulkanPresenter::DriverPaintAndPresent(bool execute_ui_dr
    GuestOutputProperties guest_output_properties;
    GuestOutputPaintConfig guest_output_paint_config;
    std::shared_ptr<GuestOutputImage> guest_output_image;
@@ -1169,7 +1184,7 @@ index 315fe5dd..9e73249c 100644
    {
      u32 guest_output_mailbox_index;
      std::unique_lock<std::mutex> guest_output_consumer_lock(ConsumeGuestOutput(
-@@ -1075,6 +1109,7 @@ Presenter::PaintResult VulkanPresenter::DriverPaintAndPresent(bool execute_ui_dr
+@@ -1075,6 +1113,7 @@ Presenter::PaintResult VulkanPresenter::DriverPaintAndPresent(bool execute_ui_dr
      if (guest_output_mailbox_index != UINT32_MAX) {
        REX_ASSERT(guest_output_images_[guest_output_mailbox_index].ever_successfully_refreshed);
        guest_output_image = guest_output_images_[guest_output_mailbox_index].image;
@@ -1177,7 +1192,7 @@ index 315fe5dd..9e73249c 100644
      }
      // Holding the reference makes leaving the consumer critical section safe.
    }
-@@ -1366,6 +1401,9 @@ Presenter::PaintResult VulkanPresenter::DriverPaintAndPresent(bool execute_ui_dr
+@@ -1366,6 +1405,9 @@ Presenter::PaintResult VulkanPresenter::DriverPaintAndPresent(bool execute_ui_dr
      if (execute_ui_drawers) {
        ui_fence_acquisition = ui_submission_tracker_.AcquireFenceToAdvanceSubmission();
      }
@@ -1360,10 +1375,18 @@ index 00000000..75c2e607
 +
 +}  // namespace rex::gpu::vulkan
 diff --git a/src/gpu/xenos/host/xenos_presentation.cpp b/src/gpu/xenos/host/xenos_presentation.cpp
-index 92b5acea..d12bc801 100644
+index 92b5acea..a28ddd0a 100644
 --- a/src/gpu/xenos/host/xenos_presentation.cpp
 +++ b/src/gpu/xenos/host/xenos_presentation.cpp
-@@ -54,7 +54,16 @@ bool XenosPresentation::ConnectToWindow() {
+@@ -45,6 +45,7 @@ void XenosPresentation::Resize(u32 width, u32 height) {
+   surface_.SetSize(width, height);
+   if (attached_) {
+     presenter_->OnSurfaceResize();
++    ForgetLostWindow();
+   }
+ }
+ 
+@@ -54,12 +55,27 @@ bool XenosPresentation::ConnectToWindow() {
    if (!surface_.GetSize(width, height)) {
      return false;
    }
@@ -1380,8 +1403,27 @@ index 92b5acea..d12bc801 100644
      attached_ = presenter_->Attach(this, &surface_);
    }
    return attached_;
+ }
+ 
++void XenosPresentation::ForgetLostWindow() {
++  if (surface_.GetHWND() == nullptr) {
++    attached_window_ = nullptr;
++  }
++}
++
+ void XenosPresentation::SetOverlays(ImDrawData& draw_data) {
+   overlay_->UpdateTextures(draw_data);
+   draw_data_ = &draw_data;
+@@ -67,6 +83,7 @@ void XenosPresentation::SetOverlays(ImDrawData& draw_data) {
+ 
+ void XenosPresentation::Present() {
+   presenter_->Paint(true);
++  ForgetLostWindow();
+   draw_data_ = nullptr;
+ }
+ 
 diff --git a/src/gpu/xenos/host/xenos_presentation.h b/src/gpu/xenos/host/xenos_presentation.h
-index e310e856..fa0da280 100644
+index e310e856..3b93f971 100644
 --- a/src/gpu/xenos/host/xenos_presentation.h
 +++ b/src/gpu/xenos/host/xenos_presentation.h
 @@ -60,7 +60,7 @@ class REX_GPU_XENOS_API XenosPresentation final : public IPresentationHost, publ
@@ -1393,7 +1435,16 @@ index e310e856..fa0da280 100644
     *
     * @return True when the presenter can paint.
     */
-@@ -88,6 +88,7 @@ class REX_GPU_XENOS_API XenosPresentation final : public IPresentationHost, publ
+@@ -82,12 +82,16 @@ class REX_GPU_XENOS_API XenosPresentation final : public IPresentationHost, publ
+  private:
+   XenosPresentation(const NativeWindow& window);
+ 
++  /** Android may give the next window the address of the one it took away, and it has to be attached all the same. */
++  void ForgetLostWindow();
++
+   NativeSurface surface_;
+   std::unique_ptr<Presenter> presenter_;
+   std::unique_ptr<OverlayDrawer> drawer_;
    std::unique_ptr<ImGuiOverlay> overlay_;
    ImDrawData* draw_data_ = nullptr;
    bool attached_ = false;

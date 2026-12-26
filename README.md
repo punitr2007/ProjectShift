@@ -19,19 +19,33 @@
 </div>
 
 > [!IMPORTANT]
-> This repository has **no game files, game code or keys**, and there is no ready-made download. You need your own copy of the
-> disc. The recompiled code is made on your PC from your `default.xex` and is never committed.
+> There are **no game files** here, neither in the repository nor in the app: you need your own copy of the disc. The app
+> for Android has the game's program code in it, translated for phones, and does nothing without your files. The repository
+> has no game code at all.
 > Unofficial fan project, not affiliated with or endorsed by Electronic Arts or Slightly Mad Studios. "Need for Speed" is a
 > trademark of Electronic Arts.
 
 ## How to play
 
-1. **Your copy of the game:** a disc image (`.iso`) of Need for Speed: SHIFT for the Xbox 360. Made for the European (PAL)
-   disc. Other versions have other code and will most likely not work.
-2. **On Windows:** follow [Build on Windows](#build-on-windows). `tools\extract.ps1` unpacks your disc image into `game\`,
-   where everything else looks for it.
-3. **On a phone:** go on with [docs/android.md](docs/android.md). The app starts with a menu that can measure your phone and
-   choose the graphics settings for you.
+You need your own copy of Need for Speed: SHIFT for the Xbox 360 as a disc image (`.iso`), in the European (PAL) version.
+The app does not run with other versions.
+
+**On a phone** (64-bit ARM, Android 10 or newer)
+
+1. Download the APK from [Releases](https://github.com/punitr2007/ProjectShift/releases/latest) and install it.
+2. Copy the `.iso` file to the phone or its SD card, or connect a USB drive that has it.
+3. In the app, press **Extract an ISO file** and pick it. The app checks that it is the right disc and puts the game, 4.1 GB,
+   into a folder of your choice.
+4. Press **Measure this phone**. The game's AI drives a lap, and the app chooses the graphics settings.
+
+Not enough space for the ISO file and the game together? The app can delete the ISO file piece by piece while it extracts.
+Then 0.4 GB of free space is enough. If your game is extracted already, press **Choose folder** instead and pick the folder
+with `default.xex` in it.
+
+Something goes wrong? Open **Report a problem** in the app. It saves a text file with the logs, which you can attach to an
+[issue](https://github.com/punitr2007/ProjectShift/issues). [More about it](docs/android.md#report-a-problem).
+
+**On Windows** there is no download yet. Follow [Build on Windows](#build-on-windows).
 
 <details>
 <summary>How to tell that you have the right version</summary>
@@ -54,11 +68,12 @@ In PowerShell: `Get-FileHash game\default.xex`
 | Speed in a race | 50 fps on average, up to 60 (Snapdragon 8s Gen 3) | 30 fps, the console's limit (RTX 3050 laptop) |
 | Picture | Correct | Washed out. `--shift_video.msaa=0` corrects it on Android and was not tried on Windows |
 | Sound | Yes | Not examined |
+| Cutscenes | Yes, with a button to skip them | In the sources, but not built and tried |
 | Controls | Touch, or a gamepad | Keyboard, or a gamepad |
-| Last tested | 24 December 2026 | 14 December 2026, before the work on Android |
+| Last tested | 26 December 2026 | 14 December 2026, before the work on Android |
 
-This is an early version. Only the first race has been played, gamepads were not tested with real hardware, and the intro
-videos are skipped.
+This is an early version. Only the test lap and the first race of the career have been played to the end, and gamepads were
+not tested with real hardware.
 
 ## Pictures
 
@@ -69,10 +84,13 @@ videos are skipped.
 
 ## On a phone
 
+- **Your game folder** can be anywhere. The app reads it where it is, checks that it is the right version, and needs no
+  permission for the rest of your files.
 - **Measure this phone** drives the first race by itself for a minute and then chooses quality and frame rate limit.
 - **Graphics settings** for resolution, shadows, mirrors, reflections, motion blur, texture filter and more, with a dial
   that shows the frame rate to expect.
 - **Touch controls** with analog steering by sliding or tilting. A gamepad replaces them.
+- **Report a problem** saves the logs and details of the phone in one text file, for an issue here.
 - **Leaving the app** stops the game. When you come back to a race, it is paused.
 
 | Lines of the 3D picture | Average in a lap | Slowest second |
@@ -141,8 +159,20 @@ A connected gamepad takes over from the keyboard. All keys are in [project/src/m
 ## What is next
 
 - A steady 60 fps on the phone, and the last small gaps in the sound
-- Choosing the game files on the phone instead of copying them from a PC
+- Reading the disc image itself, so that it does not have to be unpacked
 - Testing the rest of the career: other tracks, cars and races with many opponents
+
+## About
+
+I am Punit Ranjan, a student. I build ProjectShift alone, in the free time my studies leave me, so new versions come when I
+find that time.
+
+If you like it and want to give something, you can, with any UPI app from India. You never have to: everything here is free,
+nothing is kept back, and I go on with it either way. Gifts are for my work on this project, not for the game.
+
+<img src="media/donate-upi.png" width="180" alt="UPI QR code for punitr2007@okaxis">
+
+UPI ID: `punitr2007@okaxis`
 
 ## Layout
 
@@ -158,8 +188,9 @@ A connected gamepad takes over from the keyboard. All keys are in [project/src/m
 ## Credits
 
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) does the recompilation and provides the runtime. Its GPU emulation
-derives from [Xenia](https://xenia.jp/). [SDL](https://libsdl.org/) handles window, input and sound. The code and the
-documents here were written with the help of Claude, an AI tool.
+derives from [Xenia](https://xenia.jp/). [SDL](https://libsdl.org/) handles window, input and sound. The idea of cutting the
+disc image shorter while extracting it is from [HatchZip](https://github.com/xevrion/hatchzip). The code and the documents
+here were written with the help of Claude, an AI tool.
 
 ## License
 

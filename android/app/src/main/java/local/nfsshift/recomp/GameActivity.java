@@ -88,7 +88,7 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onPause() {
-        wasDriving = isDriving();
+        wasDriving = getControls() == TouchControls.DRIVE;
         setInBackground(true);
         super.onPause();
     }
@@ -141,7 +141,7 @@ public class GameActivity extends SDLActivity {
             counter.setText(String.format(Locale.ROOT, "%.0f", frameRate));
         }
         if (controls != null) {
-            controls.update(frameRate > 0, isDriving());
+            controls.update(frameRate > 0, getControls());
         }
         if (isMeasuring && isBenchmarkDone()) {
             finish();
@@ -255,19 +255,10 @@ public class GameActivity extends SDLActivity {
     }
 
     private List<String> getBaseArguments() {
-        // Game files: the app's private folder first (always readable), then /sdcard/Shift/game
-        // (needs All files access), then the app's external folder.
-        String game = null;
-        for (File folder : new File[] {new File(getFilesDir(), "game"), new File("/sdcard/Shift/game"),
-                new File(getExternalFilesDir(null), "game")}) {
-            if (new File(folder, "default.xex").canRead()) {
-                game = folder.getAbsolutePath();
-                break;
-            }
-        }
         List<String> arguments = new ArrayList<>();
-        if (game != null) {
-            arguments.add("--title.game_root=" + game);
+        GameFiles files = new GameFiles(this);
+        if (!files.giveToGame() && files.getCopy() != null) {
+            arguments.add("--title.game_root=" + files.getCopy());
         }
         Collections.addAll(arguments,
                 "--log.flush=true",
@@ -285,6 +276,9 @@ public class GameActivity extends SDLActivity {
                 // The scene drawn once with one sample per pixel instead of three times with four. This also
                 // corrects the washed out colours.
                 "--shift_video.msaa=0",
+                // By default the game gets 480 MB, like on the console. It can need a little more when it goes from a race
+                // back to the menu, and crashes when it does not get it.
+                "--runtime.title_memory_mb=0",
                 // The game's audio threads go first.
                 "--runtime.ignore_thread_priorities=false",
                 // The touch controls are a gamepad too, and a real one next to it is not a second player.
@@ -295,8 +289,8 @@ public class GameActivity extends SDLActivity {
     /** Frames per second of the last moments, 0 until the game runs. */
     private static native float getFrameRate();
 
-    /** Whether the player is in a race that is not paused. */
-    private static native boolean isDriving();
+    /** What the player can do now: one of the numbers in TouchControls. */
+    private static native int getControls();
 
     private static native boolean isBenchmarkDone();
 

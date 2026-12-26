@@ -24,10 +24,18 @@ import org.libsdl.app.TouchPad;
 
 /**
  * On-screen controls. They move a gamepad that only exists for SDL, so steering is as smooth as with a stick. While a
- * race runs they are a steering wheel and pedals, otherwise the buttons for the menus. Every control is a view of its
- * own, so several can be held at once, and touches beside them reach the game.
+ * race runs they are a steering wheel and pedals, during a cutscene only a button to skip it, otherwise the buttons for the
+ * menus. Every control is a view of its own, so several can be held at once, and touches beside them reach the game.
  */
 final class TouchControls extends FrameLayout implements SensorEventListener {
+    /** What the player can do now. main.cpp has the same numbers. */
+    static final int MENU = 0;
+    static final int DRIVE = 1;
+    /** A scene that goes on by itself. It has no buttons. */
+    static final int WATCH = 2;
+    /** A video, or a scene that A skips. */
+    static final int SKIP = 3;
+
     /** Turning the phone this far is full lock at normal steering response. */
     private static final double TILT_RANGE = Math.toRadians(32);
 
@@ -38,10 +46,10 @@ final class TouchControls extends FrameLayout implements SensorEventListener {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float scale;
     private final float steeringResponse;
-    private final FrameLayout driving;
-    private final FrameLayout menu;
+    /** The buttons for each of these. */
+    private final FrameLayout[] layers = new FrameLayout[4];
     private final SensorManager sensors;
-    private boolean isDriving;
+    private int shown;
 
     TouchControls(Activity activity, Options options) {
         super(activity);
@@ -51,8 +59,11 @@ final class TouchControls extends FrameLayout implements SensorEventListener {
         sensors = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE);
         setMotionEventSplittingEnabled(true);
 
-        driving = addLayer();
-        menu = addLayer();
+        for (int i = 0; i < layers.length; ++i) {
+            layers[i] = addLayer();
+        }
+        FrameLayout driving = layers[DRIVE];
+        FrameLayout menu = layers[MENU];
         int bottomLeft = Gravity.BOTTOM | Gravity.START;
         int bottomRight = Gravity.BOTTOM | Gravity.END;
         int topLeft = Gravity.TOP | Gravity.START;
@@ -102,7 +113,10 @@ final class TouchControls extends FrameLayout implements SensorEventListener {
         add(menu, new Key("RB", KeyEvent.KEYCODE_BUTTON_R1), topRight, 12, 12, 64, 44);
         add(menu, new Key("Back", KeyEvent.KEYCODE_BUTTON_SELECT), topLeft, 88, 12, 64, 44);
         add(menu, new Key("Start", KeyEvent.KEYCODE_BUTTON_START), topRight, 88, 12, 64, 44);
-        setDriving(false);
+
+        // On most phones the picture does not reach there.
+        add(layers[SKIP], new Key("Skip", KeyEvent.KEYCODE_BUTTON_A), topRight, 12, 12, 88, 44);
+        show(MENU);
     }
 
     private FrameLayout addLayer() {
@@ -124,16 +138,17 @@ final class TouchControls extends FrameLayout implements SensorEventListener {
         return Math.round(dp * scale);
     }
 
-    private void setDriving(boolean isDriving) {
-        this.isDriving = isDriving;
-        driving.setVisibility(isDriving ? VISIBLE : GONE);
-        menu.setVisibility(isDriving ? GONE : VISIBLE);
+    private void show(int controls) {
+        shown = controls;
+        for (int i = 0; i < layers.length; ++i) {
+            layers[i].setVisibility(i == controls ? VISIBLE : GONE);
+        }
         // A control that disappears under a finger gets no more touches.
         TouchPad.move(TouchPad.STEERING, 0);
         TouchPad.move(TouchPad.GAS, -1);
         TouchPad.move(TouchPad.BRAKE, -1);
         sensors.unregisterListener(this);
-        if (isDriving && options.get(Options.STEERING).equals("tilt") && isShown()) {
+        if (controls == DRIVE && options.get(Options.STEERING).equals("tilt") && isShown()) {
             Sensor gravity = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
             sensors.registerListener(this, gravity != null ? gravity
                     : sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SensorManager.SENSOR_DELAY_GAME);
@@ -141,7 +156,7 @@ final class TouchControls extends FrameLayout implements SensorEventListener {
     }
 
     /** Called some times a second. */
-    void update(boolean isRunning, boolean isDriving) {
+    void update(boolean isRunning, int controls) {
         String when = options.get(Options.OVERLAY);
         boolean isWanted = when.equals("always") || (when.equals("auto") && !hasGamepad());
         setVisibility(isWanted ? VISIBLE : GONE);
@@ -150,8 +165,8 @@ final class TouchControls extends FrameLayout implements SensorEventListener {
         } else if (isRunning) {
             TouchPad.disconnect();
         }
-        if (isDriving != this.isDriving) {
-            setDriving(isDriving);
+        if (controls != shown) {
+            show(controls);
         }
     }
 

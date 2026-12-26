@@ -1,14 +1,15 @@
 # Android
 
 The game runs on a phone as an app of its own, with a start menu, graphics settings, touch controls and gamepad support.
-You build the app yourself, because it contains code made from your copy of the game.
+To play, get the APK from [Releases](https://github.com/punitr2007/ProjectShift/releases/latest) and go on with
+[Game files](#game-files). To build it yourself, read on.
 
-## What you need
+## What you need to build
 
 - A Windows PC with the Windows build from the [README](../README.md) already working. Its `rexglue.exe` turns the game's
   code into C++.
 - Android SDK with API 34, NDK r29 (the SDK needs Clang 20 or newer), JDK 21 and Gradle 8.5.
-- A phone with a 64-bit ARM processor, Android 10 or newer, Vulkan 1.1 and 5 GB of free storage. See
+- A phone with a 64-bit ARM processor, Android 10 or newer, Vulkan 1.1 and 5 GB of free storage for the game. See
   [Phones tried](#phones-tried).
 
 ## Build
@@ -36,11 +37,45 @@ Then connect the phone with USB debugging switched on:
 
 ```sh
 sh run-fiber-test.sh   # must print PASS
-sh deploy.sh           # installs the app and copies the game (3.9 GB) into it
+sh deploy.sh           # installs the app and copies the game (3.9 GB) to the folder Shift
 ```
 
-The game files go into the app's private folder, because Android 17 did not let the app read them anywhere else.
-Uninstalling the app deletes them. To update the app, run `adb install -r` again.
+## Game files
+
+The page **Game files** has two ways to get the game into the app. Both check that it is the European disc.
+
+### From an ISO file
+
+Press **Extract an ISO file** and pick the image of your disc. It can be on the phone, on an SD card or on a USB drive. A
+`.zip`, `.rar` or `.7z` file has to be unpacked first. Then say what happens to the ISO file:
+
+| Button | Free space needed | The ISO file |
+|---|---|---|
+| **Extract and keep the ISO** | 4.4 GB | Is only read |
+| **Extract and delete the ISO** | 0.4 GB, when the game goes to the same storage | Is cut shorter from its end as the files come out, and is deleted at the end. This cannot be undone |
+
+Android's list of folders opens. Tap **Create new folder**, name it `Shift`, and tap **Use this folder**. The app makes a
+folder `game` in there. On an iQOO Neo 10R this takes about two minutes. Keep the app open, as Android slows it down in the
+background.
+
+You can stop at any time, and the app can be closed or crash: the page then has a button **Continue**. Files that are
+complete are not extracted again. With **Extract and delete the ISO**, every file is written out to the storage before its
+place in the ISO file is cut off. Do not uninstall the app halfway, because it has the table of contents that the shortened
+file no longer has.
+
+### From a folder
+
+If the game is extracted already, press **Choose folder** and pick the folder. `tools\extract.ps1` makes one on a PC, and so do
+other tools for Xbox 360 images such as [extract-xiso](https://github.com/XboxDev/extract-xiso).
+
+- The right folder has `default.xex` and `PakFiles` in it. Choosing the folder around it works too.
+- Android does not let you choose the top of the storage or the Download folder itself. Put the game into a folder of its
+  own.
+
+When the game is set up, the page shows the full path of its folder, and **Extract an ISO file** is grey, as there is nothing
+left to extract. If the folder was moved, renamed or deleted, the page says so and both ways are open again.
+
+The game reads the files where they are and changes nothing. The app asks Android for that one folder only.
 
 ## Start menu
 
@@ -90,11 +125,43 @@ The app switches between the two by itself.
 | Reset car | Back | Back onto the track |
 | Ⅱ | Start | Pause |
 
-When you leave the app during a race, the game stops. It opens its pause menu when you come back.
+During a cutscene the screen shows only one button, **Skip**. It is there for the videos and for the scene on the grid before
+a race, and goes away with them. With a gamepad, A does the same. The ride to a rolling start, as in the test lap, cannot be
+skipped, so it has no button.
+
+When you leave the app during a race, the game stops. It opens its pause menu when you come back. A video goes on where it
+was.
+
+## Report a problem
+
+Play until it goes wrong, go back to the start menu, and open **Report a problem**. **Save a report** writes one text file into
+the folder Download, with:
+
+- the model, chip, Android version, memory, free storage and heat of the phone
+- the settings, and the speed from **Measure this phone**
+- how the app ended the last ten times: closed, crashed, or stopped by Android to free memory
+- the logs of the last three starts of the game, and the warnings and crashes of this app in Android's log
+
+It has no game files and nothing from your accounts or other files, and the app sends nothing by itself. **Open GitHub** starts
+a new issue, to which you attach the file. Everyone can read it there. **Send it another way** opens Android's list of apps to
+share with.
+
+## A build to give away
+
+`RELEASE=1 sh build-apk.sh` makes an APK that is signed with your own key and has its own app id, so that it can be installed
+beside the test build. Make the key once and keep it safe, because Android installs an update only when it has the same one:
+
+```sh
+keytool -genkeypair -keystore projectshift.jks -alias projectshift -keyalg RSA -keysize 4096 -validity 12000
+echo "signing=D:/keys/signing.properties" >> local.properties
+```
+
+`signing.properties` has three lines: `file=`, `alias=` and `password=`. Raise `versionCode` in `app/build.gradle` for every
+release. An APK contains code made from the game. Whether you may give it to others is your responsibility.
 
 ## Test runs
 
-Any setting of the game can be given on the command line, for one start:
+In a test build, any setting of the game can be given on the command line, for one start:
 
 ```sh
 adb shell "am start -n local.nfsshift.recomp/.GameActivity --es nfs.args \
@@ -110,6 +177,8 @@ adb shell "am start -n local.nfsshift.recomp/.GameActivity --es nfs.args \
 
 | Script | Use |
 |---|---|
+| `tests/DiscImageTest.java` | Checks the reader of disc images on the PC. How to run it is in the file |
+| `tests/ReportTest.java` | Checks how long logs are shortened for a report. How to run it is in the file |
 | `python measure.py "name=--option=value"` | Measures one or more settings, each from the same temperature |
 | `python threads.py`, `sh gpubusy.sh` | Load of the processor and the GPU while the game runs |
 | `RACE_TEST=1 sh build-apk.sh` | An app for testing that always starts in the first race |
@@ -124,11 +193,14 @@ For the emulator, configure into `native-x86_64` with `-DANDROID_ABI=x86_64` and
 | Phone | Result |
 |---|---|
 | iQOO Neo 10R (Snapdragon 8s Gen 3, Adreno 735, 8 GB, Android 17) | Playable, 50 fps on average in a race. See [performance.md](performance.md) |
+| Samsung Galaxy S21 FE (Snapdragon 888, Adreno 660, 8 GB, Android 16) | Runs, 26 to 28 fps on average in a race with **Balanced**. Some grass is nearly black. Memory is tight, so close other apps |
 | Xiaomi Mi A2 (Snapdragon 660, Adreno 512, 4 GB, Android 10) | Reached the title screen in an early version and used most of its memory. Not tried since |
 
 ## Not done
 
-- Choosing the game files on the phone. For now they are copied from the PC.
-- Races after the first one were not tested.
+- Extracting was tested from the phone's own storage and, on the emulator, from an SD card. A USB drive was not tried.
+- Races after the first one of the career were not tested.
+- With **Resolution** below 720 lines, the hot air behind a car that stands still is drawn wrong: the car looks doubled and
+  white in the view from behind. Seen on the Galaxy S21 FE.
 - Phones with GPUs other than Adreno were not tested.
 - A gamepad on the phone was not tested with real hardware. The touch controls reach the game as a gamepad.

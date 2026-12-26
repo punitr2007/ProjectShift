@@ -24,7 +24,7 @@ rexglue_setup_host_library(nfs_shift_common)
 
 if (ANDROID)
   # SDLActivity loads the game as libmain.so.
-  add_library(nfs_shift SHARED src/main.cpp)
+  add_library(nfs_shift SHARED src/main.cpp src/android_game_files.cpp)
   set_target_properties(nfs_shift PROPERTIES OUTPUT_NAME main)
 elseif (WIN32)
   add_executable(nfs_shift WIN32 src/main.cpp)

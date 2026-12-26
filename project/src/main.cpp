@@ -36,6 +36,8 @@
 
 #if REX_PLATFORM_ANDROID
 #include <jni.h>
+
+#include "android_game_files.h"
 #endif
 
 namespace {
@@ -57,6 +59,14 @@ constexpr std::string_view ModeLabel(ActiveInputMode mode) {
   }
   return "Unknown";
 }
+
+/** TouchControls.java has the same numbers. */
+enum class Controls {
+  kMenu,
+  kDrive,
+  kWatch, /**< A scene that goes on by itself. */
+  kSkip,  /**< A video, or a scene that A skips. */
+};
 
 struct KeybindDefault {
   std::string_view setting;
@@ -290,11 +300,22 @@ class NfsShiftApp : public rex::app::TitleApp {
 
   f64 GetFrameRate() { return title_.load() ? GetGraphics().GetFrameStats().fps : 0.0; }
 
-  /** Whether the player is in a race that is neither paused nor over. */
-  static bool IsDriving() {
-    using Clock = std::chrono::steady_clock;
-    return !g_is_paused && g_is_player_driving &&
-           Clock::now().time_since_epoch() - Clock::duration(g_last_race_frame.load()) < std::chrono::seconds(1);
+  /** What the player can do now. */
+  static Controls GetControls() {
+    using std::chrono::milliseconds;
+    if (IsRecent(g_last_video_frame, milliseconds(1000))) {
+      return Controls::kSkip;
+    }
+    if (g_is_paused || !IsRecent(g_last_race_frame, milliseconds(1000))) {
+      return Controls::kMenu;
+    }
+    if (g_is_player_driving) {
+      return Controls::kDrive;
+    }
+    if (IsRecent(g_last_skip_question, milliseconds(250))) {
+      return Controls::kSkip;
+    }
+    return g_has_race_started ? Controls::kMenu : Controls::kWatch;  // After the finish there are menus.
   }
 
   bool IsBenchmarkDone() const { return is_benchmark_done_; }
@@ -331,6 +352,12 @@ class NfsShiftApp : public rex::app::TitleApp {
     }
     return rex::Ok();
   }
+
+#if REX_PLATFORM_ANDROID
+  rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>> CreateGameSource() override {
+    return GetChosenGameFiles();
+  }
+#endif
 
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime& title) override {
     const i32 height = shift_video_.scene_height.Get(), samples = shift_video_.msaa.Get();
@@ -591,6 +618,11 @@ class NfsShiftApp : public rex::app::TitleApp {
     }
   }
 
+  static bool IsRecent(i64 time, std::chrono::milliseconds span) {
+    using Clock = std::chrono::steady_clock;
+    return Clock::now().time_since_epoch() - Clock::duration(time) < span;
+  }
+
   static inline NfsShiftApp* instance_ = nullptr;
   std::atomic<rex::kernel::TitleRuntime*> title_ = nullptr;
   std::chrono::steady_clock::time_point benchmark_start_{};
@@ -621,8 +653,8 @@ extern "C" JNIEXPORT jfloat JNICALL Java_local_nfsshift_recomp_GameActivity_getF
   NfsShiftApp* app = NfsShiftApp::GetInstance();
   return app ? jfloat(app->GetFrameRate()) : 0.0f;
 }
-extern "C" JNIEXPORT jboolean JNICALL Java_local_nfsshift_recomp_GameActivity_isDriving(JNIEnv*, jclass) {
-  return NfsShiftApp::IsDriving();
+extern "C" JNIEXPORT jint JNICALL Java_local_nfsshift_recomp_GameActivity_getControls(JNIEnv*, jclass) {
+  return jint(NfsShiftApp::GetControls());
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_local_nfsshift_recomp_GameActivity_isBenchmarkDone(JNIEnv*, jclass) {
   NfsShiftApp* app = NfsShiftApp::GetInstance();

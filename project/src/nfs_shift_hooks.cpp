@@ -15,25 +15,22 @@
 #include <rex/ppc/hook.h>
 #include <rex/ppc/midasm.h>
 
-// Skip Bink/FMV intro and cutscene videos while preserving the game's normal
-// MovieComplete/OnMovieComplete callbacks and VideoManager state transitions.
-// VideoPlayer::IsFinished() (vtable 0x82036CA8) and BinkPlayer::IsFinished()
-// return 1 immediately so VideoManager closes the player cleanly on first tick
-// and notifies all registered listeners as completed.
-REX_STUB_RETURN(sub_82679238, 1);
-REX_STUB_RETURN(sub_82678FA0, 1);
-
-// Skip BinkPlayer::AdvanceAndRender() (BinkWait / BinkDoFrame / BinkNextFrame /
-// YUV upload) so no video/audio frames are decoded or rendered before cleanup.
-REX_STUB_LOG(sub_82679C50, "skipping Bink video frame decode/render");
-
 std::atomic<RaceStart> g_race_start{RaceStart::kOff};
 std::atomic<bool> g_in_background{false};
 std::atomic<i64> g_last_race_frame{0};
+std::atomic<i64> g_last_video_frame{0};
+std::atomic<i64> g_last_skip_question{0};
 std::atomic<bool> g_is_paused{false};
 std::atomic<bool> g_is_ai_driving{false};
 std::atomic<bool> g_is_player_driving{true};
+std::atomic<bool> g_has_race_started{false};
 VideoOptions g_video_options;
+
+namespace {
+
+i64 GetTime() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
+
+}  // namespace
 
 // Pixels of a view's relative viewport (r3) on its render target (r4), written to r5. The scene is drawn through
 // the default target, which has the size of the 1280x720 output, after sub_8267A6C8 pointed the device at the
@@ -83,6 +80,8 @@ REX_HOOK_RAW(sub_82FC73B0) {
   if (g_race_start.compare_exchange_strong(wanted, RaceStart::kStarted)) {
     REXSYS_INFO("start_in_race: entering the race");
   }
+  g_is_player_driving = true;  // Until the game says otherwise.
+  g_has_race_started = false;
   __imp__sub_82FC73B0(ctx, base);
 }
 
@@ -101,6 +100,9 @@ REX_MIDASM_AT(ShadowMapWidth, 0x8267EA74, after, f0);
 // the delay and r6 a message on the screen. The game's own switch "Online_AiControl" changes it here too.
 REX_HOOK_RAW(sub_82EF4288) {
   g_is_player_driving = ctx.r4.u32 != 2;
+  if (g_is_player_driving) {
+    g_has_race_started = true;
+  }
   if (g_is_ai_driving) {
     ctx.r4.u64 = 2;
     ctx.r6.u64 = 0;
@@ -110,8 +112,35 @@ REX_HOOK_RAW(sub_82EF4288) {
 
 // A frame of a race. The menus have another function.
 REX_HOOK_RAW(sub_82F45B70) {
-  g_last_race_frame = std::chrono::steady_clock::now().time_since_epoch().count();
+  g_last_race_frame = GetTime();
   __imp__sub_82F45B70(ctx, base);
+}
+
+// The update of the video manager (r3), once a frame while it has videos. It has just looked at A, B and START, which set
+// the flag to skip (+76) if the video allows that (+80). Here all do, and test runs skip them without a button.
+REX_HOOK_RAW(sub_82E2C950) {
+  const u32 manager = ctx.r3.u32;
+  REX_STORE_U32(manager + 80, 1);
+  if (g_race_start != RaceStart::kOff) {
+    REX_STORE_U32(manager + 76, 1);
+  }
+  __imp__sub_82E2C950(ctx, base);
+  if (REX_LOAD_U32(manager + 12) != 0) {
+    g_last_video_frame = GetTime();
+  }
+}
+
+// The video manager closes its player: the video is over or skipped.
+REX_HOOK_RAW(sub_82E2CBC0) {
+  g_last_video_frame = 0;
+  __imp__sub_82E2CBC0(ctx, base);
+}
+
+// The condition "Select IsJustOn" in the scripts of the scenes before a race. The game looks at it in every frame of a scene
+// that A skips.
+REX_HOOK_RAW(sub_82EBB8C0) {
+  g_last_skip_question = GetTime();
+  __imp__sub_82EBB8C0(ctx, base);
 }
 
 // SetPaused(r4), for the pause menu and the screens before and after a race.

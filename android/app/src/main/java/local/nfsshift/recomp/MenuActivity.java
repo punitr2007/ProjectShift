@@ -2,8 +2,12 @@ package local.nfsshift.recomp;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -11,15 +15,24 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.StatFs;
+import android.provider.DocumentsContract;
+import android.text.format.Formatter;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -38,6 +51,24 @@ public final class MenuActivity extends Activity {
     /** Tall and narrow, like the numbers of the game's own display. */
     static final Typeface NARROW = Typeface.create("sans-serif-condensed", Typeface.BOLD);
 
+    private static final int CHOOSE_FOLDER = 1;
+    private static final int CHOOSE_IMAGE = 2;
+    private static final int CHOOSE_PLACE = 3;
+    private static final int CHOOSE_PLACE_AND_USE_UP = 4;
+    /** The pages after those with options. */
+    private static final int FILES = 3;
+    private static final int REPORT = 4;
+    private static final int ABOUT = 5;
+
+    private static final String SOURCE = "https://github.com/punitr2007/ProjectShift";
+    private static final String UPI_ID = "punitr2007@okaxis";
+    /** Also in res/drawable-nodpi/donate.png, as a QR code. */
+    private static final String UPI_LINK = "upi://pay?pa=" + UPI_ID + "&pn=Punit%20Ranjan&cu=INR";
+
+    /** The free space to extract the game: with the disc image kept, and with it used up. The game itself has 4.13 GB. */
+    private static final long SPACE = 4_400_000_000L;
+    private static final long LEAST_SPACE = 400_000_000;
+
     /** The share of the limit that is good enough. */
     private static final float NEARLY = 0.94f;
 
@@ -47,6 +78,22 @@ public final class MenuActivity extends Activity {
     private Dial dial;
     private TextView verdict;
     private int page;
+    private GameFiles files;
+    private boolean hasGame;
+    private TextView drive;
+    private TextView measure;
+    /** What is wrong with what the player chose last, or what happens with it now. */
+    private String notice = "";
+    private Extraction extraction;
+    /** Not null while the game is being extracted. */
+    private Thread extracting;
+    /** Where the list of folders for the game starts. */
+    private Uri place = getStorage("");
+    private ProgressBar bar;
+    private TextView amount;
+    private final Runnable showProgress = this::showProgress;
+    /** What the player saved last, null for none. */
+    private Report report;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +104,9 @@ public final class MenuActivity extends Activity {
             return;
         }
         options = new Options(this);
+        files = new GameFiles(this);
+        extraction = new Extraction(this, files);
+        page = files.isThere() ? 0 : FILES;
 
         getWindow().getAttributes().layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -74,7 +124,6 @@ public final class MenuActivity extends Activity {
         root.addView(scroll, middle);
         root.addView(createMeasurements(), new LinearLayout.LayoutParams(px(216), ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        showPage(0);
     }
 
     @Override
@@ -83,9 +132,88 @@ public final class MenuActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
         if (options != null) {
+            hasGame = files.isThere();
             takeResult();
-            refresh();
+            showPage(page);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (extracting != null) {
+            extracting.interrupt();
+        }
+    }
+
+    private void chooseFolder() {
+        choose(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI, files.getFolder()),
+                CHOOSE_FOLDER);
+    }
+
+    private void chooseImage() {
+        // Any type, as not every device knows .iso files.
+        choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(DocumentsContract.EXTRA_INITIAL_URI, getStorage("Download")), CHOOSE_IMAGE);
+    }
+
+    private void choosePlace(int request) {
+        choose(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI, place), request);
+    }
+
+    /** A folder of the device's own storage, for the list to start in. Without it, that starts with recent files. */
+    private static Uri getStorage(String folder) {
+        return DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + folder);
+    }
+
+    private void choose(Intent intent, int request) {
+        try {
+            startActivityForResult(intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true), request);
+        } catch (ActivityNotFoundException e) {
+            notice = "This device has no app to choose files with.";
+            showPage(FILES);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (result != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        page = FILES;
+        Uri chosen = data.getData();
+        int modes = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if (request == CHOOSE_PLACE || request == CHOOSE_PLACE_AND_USE_UP) {
+            place = DocumentsContract.buildDocumentUriUsingTree(chosen, DocumentsContract.getTreeDocumentId(chosen));
+            extraction.begin(chosen, modes, request == CHOOSE_PLACE_AND_USE_UP);
+            extract();
+            return;
+        }
+        notice = request == CHOOSE_IMAGE ? "Looking at the ISO file…" : "Looking at the folder…";
+        new Thread(() -> {
+            String problem = request == CHOOSE_IMAGE ? extraction.check(chosen, modes) : files.choose(chosen);
+            runOnUiThread(() -> {
+                notice = problem == null ? "" : problem;
+                hasGame = files.isThere();
+                showPage(FILES);
+            });
+        }).start();
+    }
+
+    private void extract() {
+        String success = extraction.usesUpImage() ? "Done. The ISO file is gone." : "Done. You can delete the ISO file now.";
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        extracting = new Thread(() -> {
+            String problem = extraction.run();
+            runOnUiThread(() -> {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                extracting = null;
+                notice = problem == null ? success : problem;
+                hasGame = files.isThere();
+                showPage(page);
+            });
+        });
+        extracting.start();
     }
 
     private LinearLayout createNavigation() {
@@ -93,14 +221,22 @@ public final class MenuActivity extends Activity {
         navigation.setOrientation(LinearLayout.VERTICAL);
         TextView title = text("SHIFT", 34, CHALK, NARROW);
         navigation.addView(title);
-        TextView drive = button("Drive", KERB, 0xFFFFFFFF, 24);
+        drive = button("Drive", KERB, 0xFFFFFFFF, 24);
         drive.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)));
-        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(64));
-        wide.setMargins(0, px(12), 0, px(16));
+        // Phones differ in height. What the title, the button and the margins leave is for the pages.
+        DisplayMetrics screen = new DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(screen);
+        int high = Math.min(screen.widthPixels, screen.heightPixels);
+        boolean isLow = high < px(400);
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(isLow ? 46 : 64));
+        wide.setMargins(0, px(isLow ? 4 : 12), 0, px(isLow ? 8 : 16));
         navigation.addView(drive, wide);
         drive.requestFocus();
-        String[] names = {"Graphics", "Controls", "Sound and language"};
+        String[] names = {"Graphics", "Controls", "Sound, language", "Game files", "Report a problem", "About"};
         pages = new TextView[names.length];
+        int height = Math.max(px(36), Math.min(px(48), (high - px(isLow ? 144 : 180)) / names.length));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
         for (int i = 0; i < names.length; ++i) {
             final int index = i;
             pages[i] = text(names[i], 17, CHALK, Typeface.DEFAULT);
@@ -109,8 +245,11 @@ public final class MenuActivity extends Activity {
             pages[i].setFocusable(true);
             pages[i].setClickable(true);
             pages[i].setOnClickListener(v -> showPage(index));
-            navigation.addView(pages[i], new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)));
+            list.addView(pages[i], new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
         }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        navigation.addView(scroll);
         return navigation;
     }
 
@@ -121,10 +260,11 @@ public final class MenuActivity extends Activity {
         dial = new Dial(this);
         column.addView(dial, new LinearLayout.LayoutParams(px(208), px(188)));
         verdict = text("", 14, WORN, Typeface.DEFAULT);
+        verdict.setAutoSizeTextTypeUniformWithConfiguration(8, 14, 1, TypedValue.COMPLEX_UNIT_SP);
         verdict.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams stretch = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         column.addView(verdict, stretch);
-        TextView measure = button("Measure this phone", PANEL, CHALK, 16);
+        measure = button("Measure this phone", PANEL, CHALK, 16);
         measure.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)
                 .putExtra(GameActivity.EXTRA_MEASURE, true)));
         column.addView(measure, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)));
@@ -137,18 +277,246 @@ public final class MenuActivity extends Activity {
             pages[i].setBackground(i == page ? new Kerb(PANEL) : focusable(0));
         }
         rows.removeAllViews();
-        if (page == 0) {
-            rows.addView(new Row(null));
-        }
-        for (Options.Option option : new Options.Option[][] {Options.GRAPHICS, Options.CONTROLS, Options.SOUND}[page]) {
-            rows.addView(new Row(option));
+        if (page == FILES) {
+            addFiles();
+        } else if (page == REPORT) {
+            addReport();
+        } else if (page == ABOUT) {
+            addAbout();
+        } else {
+            if (page == 0) {
+                rows.addView(new Row(null));
+            }
+            for (Options.Option option : new Options.Option[][] {Options.GRAPHICS, Options.CONTROLS, Options.SOUND}[page]) {
+                rows.addView(new Row(option));
+            }
         }
         refresh();
     }
 
+    private void addFiles() {
+        if (extracting != null) {
+            addText("Extracting the game", 20, CHALK, 12);
+            bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(1000);
+            bar.setProgressTintList(ColorStateList.valueOf(KERB));
+            rows.addView(bar);
+            amount = addText("", 16, CHALK, 12);
+            addText("Keep the app open until this is done.", 15, WORN, 16);
+            addButton(rows, "Stop", PANEL, CHALK).setOnClickListener(v -> extracting.interrupt());
+            showProgress();
+        } else if (extraction.isBegun()) {
+            addTitle("The game is not complete yet");
+            boolean isCut = extraction.isCut();
+            addText(isCut ? "What is extracted stays. Continue from there: a part of the ISO file is gone already, and only the "
+                    + "app can still use the rest." : "What is extracted stays, and the app can continue from there.", 15, WORN,
+                    16);
+            LinearLayout line = addLine();
+            addButton(line, "Continue", KERB, 0xFFFFFFFF).setOnClickListener(v -> {
+                extract();
+                showPage(FILES);
+            });
+            addCancel(line, isCut ? "Give up" : "Cancel");
+        } else if (extraction.hasImage()) {
+            long free = new StatFs(getFilesDir().getPath()).getAvailableBytes();
+            addTitle("This is the right disc");
+            addText("Next, tap \"Create new folder\", name it Shift and tap \"Use this folder\".", 15, WORN, 12);
+            addButton(rows, "Extract and keep the ISO", free > SPACE ? KERB : PANEL, CHALK)
+                    .setOnClickListener(v -> choosePlace(CHOOSE_PLACE));
+            addText("Needs " + Formatter.formatShortFileSize(this, SPACE) + " of free space. This device has "
+                    + Formatter.formatShortFileSize(this, free) + ".", 15, WORN, 12);
+            addButton(rows, "Extract and delete the ISO", PANEL, CHALK)
+                    .setOnClickListener(v -> choosePlace(CHOOSE_PLACE_AND_USE_UP));
+            addText("Needs only " + Formatter.formatShortFileSize(this, LEAST_SPACE)
+                    + ", as each extracted piece is cut off the ISO file. That cannot be undone.", 15, WORN, 16);
+            addCancel(addLine(), "Cancel");
+        } else {
+            addChoices();
+        }
+    }
+
+    /** The two ways to get the game into the app. */
+    private void addChoices() {
+        String place = hasGame && !files.isFolderThere() ? files.getCopy().getPath() : files.getPlace();
+        addTitle(hasGame ? "The game is set up" : place != null ? "The game is not in its folder any more" : "Add your game");
+        if (place != null) {
+            addText(place, 17, CHALK, 8).setTypeface(NARROW);
+        }
+        addText(hasGame
+                ? "The files stay where they are, and the app only reads them. If you move the folder, choose it again."
+                : "You need your own Need for Speed: SHIFT disc for the Xbox 360, the European version. The app runs with no "
+                + "other.", 15, WORN, 16);
+        TextView extract = addButton(rows, "Extract an ISO file", hasGame ? PANEL : KERB, CHALK);
+        extract.setOnClickListener(v -> chooseImage());
+        if (hasGame) {
+            extract.setEnabled(false);
+            extract.setAlpha(0.4f);
+        } else {
+            extract.requestFocus();
+        }
+        addText(hasGame ? "Not needed, as the game is extracted already."
+                : "For a disc image. The app takes the game out of it and puts it into a folder.", 15, WORN, 16);
+        addButton(rows, hasGame ? "Choose another folder" : "Choose folder", PANEL, CHALK)
+                .setOnClickListener(v -> chooseFolder());
+        addText("For a game that is extracted already. The folder has default.xex and PakFiles in it.", 15, WORN, 0);
+    }
+
+    private void addTitle(String title) {
+        addText(title, 20, CHALK, 8);
+        if (!notice.isEmpty()) {
+            addText(notice, 16, SLOW, 10);
+        }
+    }
+
+    private void addCancel(LinearLayout parent, String label) {
+        addButton(parent, label, PANEL, CHALK).setOnClickListener(v -> {
+            extraction.forget();
+            notice = "";
+            showPage(FILES);
+        });
+    }
+
+    private void showProgress() {
+        rows.removeCallbacks(showProgress);
+        if (extracting != null && page == FILES) {
+            bar.setProgress((int) (1000 * extraction.done / extraction.total));
+            amount.setText(Formatter.formatShortFileSize(this, extraction.done) + " of "
+                    + Formatter.formatShortFileSize(this, extraction.total) + ", " + extraction.filesLeft + " files to go");
+            rows.postDelayed(showProgress, 250);
+        }
+    }
+
+    private void addReport() {
+        addText("Report a problem", 20, CHALK, 8);
+        addText("Play until it goes wrong, then come back here. A report is a text file with the game's last logs, how the app "
+                + "ended, your settings, and the model, Android version and memory of this device. It has no game files and "
+                + "nothing from your accounts or other files, and it goes nowhere until you send it.", 15, WORN, 16);
+        if (report == null) {
+            TextView save = addButton(rows, "Save a report", KERB, 0xFFFFFFFF);
+            save.setOnClickListener(v -> {
+                save.setEnabled(false);
+                saveReport();
+            });
+            return;
+        }
+        addText("Saved in the folder Download as", 15, WORN, 2);
+        addText(report.name, 17, CHALK, 12).setTypeface(NARROW);
+        LinearLayout line = addLine();
+        addButton(line, "Open GitHub", KERB, 0xFFFFFFFF).setOnClickListener(v -> open(SOURCE + "/issues/new?body="
+                + Uri.encode("**What went wrong?**\n\n\n**Where in the game?**\n\n\n" + Report.getDevice(this)
+                        + "\n\n<!-- Attach " + report.name + " from the folder Download here. -->"), "There is no browser on this device."));
+        addButton(line, "Send it another way", PANEL, CHALK).setOnClickListener(v -> startActivity(Intent.createChooser(
+                new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, report.uri)
+                        .putExtra(Intent.EXTRA_SUBJECT, report.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)));
+        addText("On GitHub, say what went wrong and attach the file. Everyone can read it there. You need a free account.", 15,
+                WORN, 16);
+        addButton(rows, "Save a new report", PANEL, CHALK).setOnClickListener(v -> saveReport());
+    }
+
+    private void saveReport() {
+        new Thread(() -> {
+            Report saved = null;
+            try {
+                saved = Report.save(this);
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("nfsshift", "no report", e);
+            }
+            Report result = saved;
+            runOnUiThread(() -> {
+                report = result;
+                if (result == null) {
+                    Toast.makeText(this, "The report could not be saved. Is the storage full?", Toast.LENGTH_LONG).show();
+                }
+                showPage(page);
+            });
+        }).start();
+    }
+
+    private void addAbout() {
+        addText("Made by Punit Ranjan", 20, CHALK, 4);
+        addText("I am a student and build ProjectShift alone, in the free time my studies leave me. New versions come when I "
+                + "find that time.", 15, WORN, 18);
+        addText("Support my work", 20, CHALK, 8);
+        LinearLayout support = addLine();
+        ImageView code = new ImageView(this);
+        code.setImageResource(R.drawable.donate);
+        code.setContentDescription("QR code to pay " + UPI_ID);
+        support.addView(code, new LinearLayout.LayoutParams(px(148), px(148)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(px(16), 0, 0, 0);
+        words.addView(text("If you like the app and want to give something, you can, with any UPI app from India. You never have "
+                + "to: everything in the app is free, and I go on with it either way.", 15, WORN, Typeface.DEFAULT));
+        support.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        addText(UPI_ID, 20, CHALK, 8).setTypeface(NARROW);
+        LinearLayout ways = addLine();
+        TextView copy = addButton(ways, "Copy UPI ID", PANEL, CHALK);
+        copy.setOnClickListener(v -> {
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("UPI ID", UPI_ID));
+            copy.setText("Copied");
+        });
+        addButton(ways, "Open UPI app", PANEL, CHALK).setOnClickListener(v -> open(UPI_LINK, "There is no UPI app on this phone."));
+        addText("ProjectShift " + getString(R.string.version) + " is an unofficial fan project, not affiliated with Electronic Arts or "
+                + "Slightly Mad Studios. Gifts are for my work on it, not for the game.", 13, WORN, 8);
+        LinearLayout more = addLine();
+        addButton(more, "Source code", PANEL, CHALK).setOnClickListener(v -> open(SOURCE, "There is no browser on this device."));
+        addButton(more, "Licenses", PANEL, CHALK).setOnClickListener(v -> showLicenses());
+    }
+
+    private void open(String address, String otherwise) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, otherwise, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private LinearLayout addLine() {
+        LinearLayout line = new LinearLayout(this);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        place.setMargins(0, 0, 0, px(12));
+        rows.addView(line, place);
+        return line;
+    }
+
+    private TextView addButton(LinearLayout parent, String label, int color, int textColor) {
+        TextView view = button(label, color, textColor, 16);
+        view.setPadding(px(20), 0, px(20), 0);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(48));
+        place.setMargins(0, 0, px(12), 0);
+        parent.addView(view, place);
+        return view;
+    }
+
+    private TextView addText(String text, int size, int color, int below) {
+        TextView view = text(text, size, color, Typeface.DEFAULT);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        place.setMargins(0, 0, 0, px(below));
+        rows.addView(view, place);
+        return view;
+    }
+
+    /** The licenses of everything in the app, collected by build-apk.sh. */
+    private void showLicenses() {
+        rows.removeAllViews();
+        try (Scanner scanner = new Scanner(getAssets().open("licenses.txt"), "UTF-8").useDelimiter("\\A")) {
+            addText(scanner.next(), 12, WORN, 0);
+        } catch (java.io.IOException e) {
+            addText("This build came without licenses.txt.", 15, WORN, 0);
+        }
+    }
+
     private void refresh() {
         for (int i = 0; i < rows.getChildCount(); ++i) {
-            ((Row) rows.getChildAt(i)).refresh();
+            if (rows.getChildAt(i) instanceof Row) {
+                ((Row) rows.getChildAt(i)).refresh();
+            }
+        }
+        for (View start : new View[] {drive, measure}) {
+            start.setEnabled(hasGame && extracting == null);
+            start.setAlpha(start.isEnabled() ? 1 : 0.4f);
         }
         float expected = options.getExpectedFrameRate();
         int limit = options.getInt(Options.FRAME_RATE);

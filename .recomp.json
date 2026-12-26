@@ -1,0 +1,16 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Need for Speed: Shift",
+  "wikidata": "Q4104",
+  "system": "Xbox 360",
+  "type": "recomp",
+  "project": "ProjectShift",
+  "status": "released",
+  "targets": ["Android", "Windows"],
+  "toolchain": "ReXGlue",
+  "approach": "Static recompilation, Vulkan renderer",
+  "original": { "region": "Europe (PAL)" },
+  "maintainers": [{ "name": "punitr2007", "link": "https://github.com/punitr2007" }],
+  "help": ["Testing on other Android phones", "Testing races after the first one"],
+  "notes": "The menus and the first career race work, at about 50 fps on a Snapdragon 8s Gen 3 phone. The rest of the game has not been tested."
+}

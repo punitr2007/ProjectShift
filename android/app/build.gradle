@@ -3,6 +3,12 @@ plugins { id "com.android.application" }
 // Native libraries are built with CMake (see README.md) and collected into jniLibs.
 def sdlJava = "../../rexglue-sdk/thirdparty/sdl3/android-project/app/src/main/java"
 
+// The key of the releases stays outside the repository. local.properties names a file with it: signing=<path>
+def signing = new Properties()
+def local = new Properties()
+file("../local.properties").withReader { local.load(it) }
+if (local.signing) { file(local.signing).withReader { signing.load(it) } }
+
 android {
     namespace "local.nfsshift.recomp"
     compileSdk 34
@@ -10,11 +16,27 @@ android {
         applicationId "local.nfsshift.recomp"
         minSdk 29
         targetSdk 34
-        versionCode 1
-        versionName "0.1"
+        versionCode 2
+        versionName "0.2.0"
+        resValue "string", "version", versionName
         ndk { abiFilters((project.findProperty("abi") ?: "arm64-v8a").toString()) }
         // -PraceTest: a test build that boots straight into the first race. Normal builds start the game.
         resValue "bool", "start_in_race", project.hasProperty("raceTest") ? "true" : "false"
+    }
+    signingConfigs {
+        release {
+            storeFile signing.file ? file(signing.file) : null
+            storePassword signing.password
+            keyAlias signing.alias
+            keyPassword signing.password
+        }
+    }
+    buildTypes {
+        debug { manifestPlaceholders = [name: "SHIFT Recomp test", exported: "true"] }
+        release {
+            manifestPlaceholders = [name: "SHIFT Recomp", exported: "false"]
+            signingConfig signing.file ? signingConfigs.release : null
+        }
     }
     sourceSets.main.java.srcDirs += sdlJava
     // The SDK finds its GPU and audio plugins as files next to librexbase.so.
@@ -23,4 +45,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+// Beside the debug build, which has another signature and could not be replaced by a release.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { it.applicationId.set("io.github.punitr2007.projectshift") }
 }

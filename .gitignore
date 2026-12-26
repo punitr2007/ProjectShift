@@ -18,6 +18,9 @@ android/native*/
 android/out/
 android/app/build/
 android/app/src/main/jniLibs/
+android/app/src/main/assets/
+*.jks
+signing.properties
 android/.gradle/
 android/local.properties
 *.apk
