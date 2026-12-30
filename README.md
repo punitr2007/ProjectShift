@@ -25,27 +25,40 @@
 > Unofficial fan project, not affiliated with or endorsed by Electronic Arts or Slightly Mad Studios. "Need for Speed" is a
 > trademark of Electronic Arts.
 
-## How to play
+## What it supports
 
-You need your own copy of Need for Speed: SHIFT for the Xbox 360 as a disc image (`.iso`), in the European (PAL) version.
-The app does not run with other versions.
+Check this first. About half of the Android phones in a [public database](https://vulkan.gpuinfo.org/listfeaturescore10.php?platform=android)
+have a GPU that cannot run the game.
 
-**On a phone** (64-bit ARM, Android 10 or newer)
+**Phones**
 
-1. Download the APK from [Releases](https://github.com/punitr2007/ProjectShift/releases/latest) and install it.
-2. Copy the `.iso` file to the phone or its SD card, or connect a USB drive that has it.
-3. In the app, press **Extract an ISO file** and pick it. The app checks that it is the right disc and puts the game, 4.1 GB,
-   into a folder of your choice.
-4. Press **Measure this phone**. The game's AI drives a lap, and the app chooses the graphics settings.
+| GPU | Found in | |
+|---|---|---|
+| Adreno 600 series and newer | Snapdragon chips | **Supported.** About 50 fps on an iQOO Neo 10R (Adreno 735), 26 to 28 on a Galaxy S21 FE (Adreno 660). No others were tested, and smaller ones will be slower |
+| Adreno 500 series and older | Old Snapdragon chips | Not recommended. An Adreno 512 with 4 GB of memory only reached the title screen, in an early version |
+| Xclipse | Exynos 2200, 1480 and newer | Not tested. Has what the game needs |
+| PowerVR | Google Tensor G5 | Not tested. Has what the game needs |
+| PowerVR | Some MediaTek chips | Mostly **not supported** |
+| Mali, Immortalis | Most MediaTek Dimensity and Helio, Google Tensor G1 to G4, older Exynos and Kirin chips | **Not supported** |
+| Maleoon | Newer Kirin chips | **Not supported** |
 
-Not enough space for the ISO file and the game together? The app can delete the ISO file piece by piece while it extracts.
-Then 0.4 GB of free space is enough. If your game is extracted already, press **Choose folder** instead and pick the folder
-with `default.xex` in it.
+The page **Supported** in the app checks your phone and names what is missing. The GPUs that are not supported lack the Vulkan
+feature `vertexPipelineStoresAndAtomics` or `fillModeNonSolid`, and no setting can replace those.
+[Which phones have it](https://vulkan.gpuinfo.org/listdevicescoverage.php?feature=vertexPipelineStoresAndAtomics&platform=android)
 
-Something goes wrong? Open **Report a problem** in the app. It saves a text file with the logs, which you can attach to an
-[issue](https://github.com/punitr2007/ProjectShift/issues). [More about it](docs/android.md#report-a-problem).
+**Everything else**
 
-**On Windows** there is no download yet. Follow [Build on Windows](#build-on-windows).
+| | Supported | Not supported |
+|---|---|---|
+| Android | 10 or newer, 64-bit ARM | Older versions, 32-bit phones |
+| Memory | 8 GB | Less was not tested and may not be enough |
+| Free storage | 4.4 GB, or 0.4 GB if the app may use up the ISO file | |
+| Game | Need for Speed: SHIFT for the Xbox 360, European (PAL) disc | Discs of other regions, the PlayStation 3, PSP and PC versions, SHIFT 2, title updates, downloadable content |
+| Files | An `.iso` file, or a folder with `default.xex` and `PakFiles` | `.zip`, `.rar` and `.7z` files. Unpack them first |
+| Controls | Touch, tilting the phone, gamepads (not tested with real hardware) | |
+| Played so far | Menus, test lap, first race of the career | Later races may have problems |
+| Online play | | Not supported |
+| Windows | Windows 10 or 11 (x64), if you [build it yourself](#build-on-windows) | A download |
 
 <details>
 <summary>How to tell that you have the right version</summary>
@@ -59,6 +72,26 @@ Something goes wrong? Open **Report a problem** in the app. It saves a text file
 In PowerShell: `Get-FileHash game\default.xex`
 
 </details>
+
+## How to play
+
+**On a phone**
+
+1. Make sure that [your phone and your disc are supported](#what-it-supports). Then download the APK from
+   [Releases](https://github.com/punitr2007/ProjectShift/releases/latest) and install it.
+2. Copy the `.iso` file to the phone or its SD card, or connect a USB drive that has it.
+3. In the app, press **Extract an ISO file** and pick it. The app checks that it is the right disc and puts the game, 4.1 GB,
+   into a folder of your choice.
+4. Press **Measure this phone**. The game's AI drives a lap, and the app chooses the graphics settings.
+
+Not enough space for the ISO file and the game together? The app can delete the ISO file piece by piece while it extracts.
+Then 0.4 GB of free space is enough. If your game is extracted already, press **Choose folder** instead and pick the folder
+with `default.xex` in it.
+
+Something goes wrong? Open **Report a problem** in the app. It saves a text file with the logs, which you can attach to an
+[issue](https://github.com/punitr2007/ProjectShift/issues). [More about it](docs/android.md#report-a-problem).
+
+**On Windows** there is no download yet. Follow [Build on Windows](#build-on-windows).
 
 ## What works
 

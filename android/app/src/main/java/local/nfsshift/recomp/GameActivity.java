@@ -88,8 +88,11 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onPause() {
-        wasDriving = getControls() == TouchControls.DRIVE;
-        setInBackground(true);
+        // The game ends by itself when it cannot start, and must not be called any more after that.
+        if (mSDLThread != null) {
+            wasDriving = getControls() == TouchControls.DRIVE;
+            setInBackground(true);
+        }
         super.onPause();
     }
 
@@ -136,6 +139,9 @@ public class GameActivity extends SDLActivity {
 
     /** Looks at the running game four times a second. */
     private void watch() {
+        if (mSDLThread == null) {
+            return;  // The game has ended.
+        }
         float frameRate = getFrameRate();
         if (counter != null) {
             counter.setText(String.format(Locale.ROOT, "%.0f", frameRate));

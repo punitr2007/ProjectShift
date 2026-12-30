@@ -9,8 +9,8 @@ To play, get the APK from [Releases](https://github.com/punitr2007/ProjectShift/
 - A Windows PC with the Windows build from the [README](../README.md) already working. Its `rexglue.exe` turns the game's
   code into C++.
 - Android SDK with API 34, NDK r29 (the SDK needs Clang 20 or newer), JDK 21 and Gradle 8.5.
-- A phone with a 64-bit ARM processor, Android 10 or newer, Vulkan 1.1 and 5 GB of free storage for the game. See
-  [Phones tried](#phones-tried).
+- A phone with a 64-bit ARM processor, a [supported GPU](../README.md#what-it-supports), Android 10 or newer and 5 GB of free
+  storage for the game. See [Phones tried](#phones-tried).
 
 ## Build
 
@@ -132,12 +132,19 @@ skipped, so it has no button.
 When you leave the app during a race, the game stops. It opens its pause menu when you come back. A video goes on where it
 was.
 
+## Supported
+
+This page checks the GPU of the phone when the app starts, for the same Vulkan features that the ReXGlue SDK asks for:
+`independentBlend`, `fragmentStoresAndAtomics`, `vertexPipelineStoresAndAtomics` and `fillModeNonSolid`. If one is missing, the
+app opens with this page, names the feature, and **Drive** and **Measure this phone** stay off. Below that is the list of what
+the app supports. When Android gives no answer about the GPU, the app says so and lets you try.
+
 ## Report a problem
 
 Play until it goes wrong, go back to the start menu, and open **Report a problem**. **Save a report** writes one text file into
 the folder Download, with:
 
-- the model, chip, Android version, memory, free storage and heat of the phone
+- the model, chip, GPU, Android version, memory, free storage and heat of the phone
 - the settings, and the speed from **Measure this phone**
 - how the app ended the last ten times: closed, crashed, or stopped by Android to free memory
 - the logs of the last three starts of the game, and the warnings and crashes of this app in Android's log
@@ -194,6 +201,7 @@ For the emulator, configure into `native-x86_64` with `-DANDROID_ABI=x86_64` and
 |---|---|
 | iQOO Neo 10R (Snapdragon 8s Gen 3, Adreno 735, 8 GB, Android 17) | Playable, 50 fps on average in a race. See [performance.md](performance.md) |
 | Samsung Galaxy S21 FE (Snapdragon 888, Adreno 660, 8 GB, Android 16) | Runs, 26 to 28 fps on average in a race with **Balanced**. Some grass is nearly black. Memory is tight, so close other apps |
+| CMF Phone 1 (Dimensity 7300, Mali-G615 MC2, 8 GB, Android 16) | Does not start: the GPU lacks `vertexPipelineStoresAndAtomics`. Reported in [#2](https://github.com/punitr2007/ProjectShift/issues/2) |
 | Xiaomi Mi A2 (Snapdragon 660, Adreno 512, 4 GB, Android 10) | Reached the title screen in an early version and used most of its memory. Not tried since |
 
 ## Not done
@@ -202,5 +210,7 @@ For the emulator, configure into `native-x86_64` with `-DANDROID_ABI=x86_64` and
 - Races after the first one of the career were not tested.
 - With **Resolution** below 720 lines, the hot air behind a car that stands still is drawn wrong: the car looks doubled and
   white in the view from behind. Seen on the Galaxy S21 FE.
-- Phones with GPUs other than Adreno were not tested.
+- Mali GPUs. The SDK writes from vertex shaders into memory, which these cannot do, so the way it emulates the console's GPU
+  would have to change.
+- Phones with Xclipse or PowerVR GPUs were not tested.
 - A gamepad on the phone was not tested with real hardware. The touch controls reach the game as a gamepad.

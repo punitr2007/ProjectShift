@@ -79,6 +79,8 @@ final class Report {
         GameFiles files = new GameFiles(context);
         add(report, getDevice(context) + " (API " + Build.VERSION.SDK_INT + ", " + Build.DISPLAY + ")");
         add(report, "Chip: " + Build.HARDWARE + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? " " + Build.SOC_MODEL : ""));
+        Gpu gpu = new Gpu();
+        add(report, "GPU: " + gpu.name + (gpu.isSupported() ? "" : ", not supported, lacks " + gpu.missing));
         add(report, "Memory: " + (memory.totalMem >> 20) + " MB, free " + (memory.availMem >> 20) + " MB, Android ends apps below "
                 + (memory.threshold >> 20) + " MB");
         add(report, "Free storage: " + (context.getFilesDir().getUsableSpace() >> 20) + " MB");

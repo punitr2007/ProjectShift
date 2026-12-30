@@ -57,8 +57,9 @@ public final class MenuActivity extends Activity {
     private static final int CHOOSE_PLACE_AND_USE_UP = 4;
     /** The pages after those with options. */
     private static final int FILES = 3;
-    private static final int REPORT = 4;
-    private static final int ABOUT = 5;
+    private static final int SUPPORTED = 4;
+    private static final int REPORT = 5;
+    private static final int ABOUT = 6;
 
     private static final String SOURCE = "https://github.com/punitr2007/ProjectShift";
     private static final String UPI_ID = "punitr2007@okaxis";
@@ -92,6 +93,7 @@ public final class MenuActivity extends Activity {
     private ProgressBar bar;
     private TextView amount;
     private final Runnable showProgress = this::showProgress;
+    private Gpu gpu;
     /** What the player saved last, null for none. */
     private Report report;
 
@@ -106,13 +108,14 @@ public final class MenuActivity extends Activity {
         options = new Options(this);
         files = new GameFiles(this);
         extraction = new Extraction(this, files);
-        page = files.isThere() ? 0 : FILES;
+        gpu = new Gpu();
+        page = !gpu.isSupported() ? SUPPORTED : files.isThere() ? 0 : FILES;
 
         getWindow().getAttributes().layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         getWindow().setBackgroundDrawable(new ColorDrawable(WALL));
         LinearLayout root = new LinearLayout(this);
-        root.setPadding(px(40), px(20), px(28), px(20));
+        root.setPadding(px(40), px(isLow() ? 12 : 20), px(28), px(isLow() ? 12 : 20));
         root.addView(createNavigation(), new LinearLayout.LayoutParams(px(176), ViewGroup.LayoutParams.MATCH_PARENT));
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -219,22 +222,19 @@ public final class MenuActivity extends Activity {
     private LinearLayout createNavigation() {
         LinearLayout navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text("SHIFT", 34, CHALK, NARROW);
+        boolean isLow = isLow();
+        TextView title = text("SHIFT", isLow ? 26 : 34, CHALK, NARROW);
         navigation.addView(title);
         drive = button("Drive", KERB, 0xFFFFFFFF, 24);
         drive.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)));
-        // Phones differ in height. What the title, the button and the margins leave is for the pages.
-        DisplayMetrics screen = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getRealMetrics(screen);
-        int high = Math.min(screen.widthPixels, screen.heightPixels);
-        boolean isLow = high < px(400);
-        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(isLow ? 46 : 64));
-        wide.setMargins(0, px(isLow ? 4 : 12), 0, px(isLow ? 8 : 16));
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(isLow ? 44 : 64));
+        wide.setMargins(0, px(isLow ? 2 : 12), 0, px(isLow ? 6 : 16));
         navigation.addView(drive, wide);
         drive.requestFocus();
-        String[] names = {"Graphics", "Controls", "Sound, language", "Game files", "Report a problem", "About"};
+        String[] names = {"Graphics", "Controls", "Sound, language", "Game files", "Supported", "Report a problem", "About"};
         pages = new TextView[names.length];
-        int height = Math.max(px(36), Math.min(px(48), (high - px(isLow ? 144 : 180)) / names.length));
+        // What the title, the button and the margins leave is for the pages.
+        int height = Math.max(px(35), Math.min(px(48), (getScreenHeight() - px(isLow ? 112 : 180)) / names.length));
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         for (int i = 0; i < names.length; ++i) {
@@ -251,6 +251,17 @@ public final class MenuActivity extends Activity {
         scroll.addView(list);
         navigation.addView(scroll);
         return navigation;
+    }
+
+    private int getScreenHeight() {
+        DisplayMetrics screen = new DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(screen);
+        return Math.min(screen.widthPixels, screen.heightPixels);
+    }
+
+    /** Phones differ in height, and on most the list of pages needs all there is. */
+    private boolean isLow() {
+        return getScreenHeight() < px(440);
     }
 
     private LinearLayout createMeasurements() {
@@ -279,6 +290,8 @@ public final class MenuActivity extends Activity {
         rows.removeAllViews();
         if (page == FILES) {
             addFiles();
+        } else if (page == SUPPORTED) {
+            addSupported();
         } else if (page == REPORT) {
             addReport();
         } else if (page == ABOUT) {
@@ -384,6 +397,29 @@ public final class MenuActivity extends Activity {
                     + Formatter.formatShortFileSize(this, extraction.total) + ", " + extraction.filesLeft + " files to go");
             rows.postDelayed(showProgress, 250);
         }
+    }
+
+    private void addSupported() {
+        addText("What this app supports", 20, CHALK, 8);
+        addFact("This phone", gpu.describe());
+        addFact("Phones", "64-bit, with Android 10 or newer and one of these GPUs:\n"
+                + "• Adreno 600 series and newer, in Snapdragon chips: supported. Tested on an iQOO Neo 10R (Adreno 735), and on a "
+                + "Galaxy S21 FE (Adreno 660), which is slower.\n"
+                + "• Xclipse in newer Exynos chips, and PowerVR: not tested. The line above tells whether yours can work.\n"
+                + "• Mali, Immortalis and Maleoon, in most MediaTek, Google Tensor, Kirin and older Exynos chips: not supported.\n"
+                + "Both tested phones have 8 GB of memory. Less may not be enough.");
+        addFact("Game", "Need for Speed: SHIFT for the Xbox 360, the European (PAL) disc. Not supported: discs of other regions, the "
+                + "PlayStation 3, PSP and PC versions, SHIFT 2, title updates and downloadable content.");
+        addFact("Files", "An .iso file of the disc, or a folder with default.xex and PakFiles. Unpack .zip, .rar and .7z files "
+                + "first.");
+        addFact("Controls", "Touch, tilting the phone, or a gamepad. Gamepads were not tested with real hardware.");
+        addFact("Tested so far", "The menus, the test lap and the first race of the career. Later races may have problems. Please "
+                + "report them.");
+    }
+
+    private void addFact(String name, String text) {
+        addText(name, 16, CHALK, 2);
+        addText(text, 15, name.equals("This phone") && !gpu.isSupported() ? SLOW : WORN, 12);
     }
 
     private void addReport() {
@@ -515,13 +551,15 @@ public final class MenuActivity extends Activity {
             }
         }
         for (View start : new View[] {drive, measure}) {
-            start.setEnabled(hasGame && extracting == null);
+            start.setEnabled(hasGame && extracting == null && gpu.isSupported());
             start.setAlpha(start.isEnabled() ? 1 : 0.4f);
         }
         float expected = options.getExpectedFrameRate();
         int limit = options.getInt(Options.FRAME_RATE);
         dial.show(expected, limit);
-        if (expected == 0) {
+        if (!gpu.isSupported()) {
+            verdict.setText(gpu.name + " cannot run the game. See Supported.");
+        } else if (expected == 0) {
             verdict.setText("Not measured yet. Measuring takes about a minute, and the car drives by itself. "
                     + "Then the best settings are chosen for you.");
         } else if (expected >= limit) {

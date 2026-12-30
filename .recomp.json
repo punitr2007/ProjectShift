@@ -12,5 +12,5 @@
   "original": { "region": "Europe (PAL)" },
   "maintainers": [{ "name": "punitr2007", "link": "https://github.com/punitr2007" }],
   "help": ["Testing on other Android phones", "Testing races after the first one"],
-  "notes": "The menus and the first career race work, at about 50 fps on a Snapdragon 8s Gen 3 phone. The rest of the game has not been tested."
+  "notes": "Android needs an Adreno 600 series GPU or newer. Mali GPUs are not supported. The menus and the first career race work, at about 50 fps on a Snapdragon 8s Gen 3 phone. The rest of the game has not been tested."
 }

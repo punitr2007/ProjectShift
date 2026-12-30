@@ -26,4 +26,5 @@ android/local.properties
 *.apk
 *.so
 *.log
+ProjectShift-report-*.txt
 *.rdc
