@@ -28,3 +28,7 @@ android/local.properties
 *.log
 ProjectShift-report-*.txt
 *.rdc
+
+# API keys
+*.key
+.env
