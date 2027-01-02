@@ -219,6 +219,16 @@ nothing is kept back, and I go on with it either way. Gifts are for my work on t
 
 UPI ID: `punitr2007@okaxis`
 
+## How AI was used
+
+Most of the code and documents here were written with an AI tool (Claude), under my direction and tested on my own phones and
+PC.
+
+- **Made with AI:** the Android app, the code for this game, the SDK changes, scripts, guides, and the icon, logo and store art,
+  which are drawn by code.
+- **Not made with AI:** the game itself with its cars, tracks, voices and music, the screenshots and video, and the translation
+  of the game's code, which ReXGlue does by fixed rules.
+
 ## Layout
 
 | Path | Contents |
@@ -236,8 +246,8 @@ UPI ID: `punitr2007@okaxis`
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) does the recompilation and provides the runtime. Its GPU emulation
 derives from [Xenia](https://xenia.jp/). Achievements reach RecompLauncher through
 [Recomp Achievements](https://github.com/elripalda/RecompAchievements). [SDL](https://libsdl.org/) handles window, input and sound. The idea of cutting the
-disc image shorter while extracting it is from [HatchZip](https://github.com/xevrion/hatchzip). The code and the documents
-here were written with the help of Claude, an AI tool.
+disc image shorter while extracting it is from [HatchZip](https://github.com/xevrion/hatchzip). [AI helped](#how-ai-was-used) with
+much of it.
 
 ## License
 
