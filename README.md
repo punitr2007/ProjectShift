@@ -12,6 +12,8 @@
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Assets](https://img.shields.io/badge/game%20files-not%20included-lightgrey)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 [![A lap of Brands Hatch on a phone](media/preview.webp)](https://github.com/punitr2007/ProjectShift/raw/main/media/gameplay.mp4)
 
 *Brands Hatch on an iQOO Neo 10R. The game's own AI drives. [Download the whole lap with sound](https://github.com/punitr2007/ProjectShift/raw/main/media/gameplay.mp4) (75 seconds, 22 MB).*
@@ -58,7 +60,7 @@ feature `vertexPipelineStoresAndAtomics` or `fillModeNonSolid`, and no setting c
 | Controls | Touch, tilting the phone, gamepads (not tested with real hardware) | |
 | Played so far | Menus, test lap, first race of the career | Later races may have problems |
 | Online play | | Not supported |
-| Windows | Windows 10 or 11 (x64), if you [build it yourself](#build-on-windows) | A download |
+| Windows | Windows 10 or 11 (x64), with a graphics card that has a Vulkan driver | Older versions |
 
 <details>
 <summary>How to tell that you have the right version</summary>
@@ -91,19 +93,25 @@ with `default.xex` in it.
 Something goes wrong? Open **Report a problem** in the app. It saves a text file with the logs, which you can attach to an
 [issue](https://github.com/punitr2007/ProjectShift/issues). [More about it](docs/android.md#report-a-problem).
 
-**On Windows** there is no download yet. Follow [Build on Windows](#build-on-windows).
+**On Windows**
+
+- **With [RecompLauncher](https://recomplauncher.com):** it asks for your disc, checks it, and has the settings, backups of
+  your saves and the game's achievements. The `.iso` file is used as it is, nothing is unpacked.
+- **Without it:** download the zip from [Releases](https://github.com/punitr2007/ProjectShift/releases/latest), unpack it, and
+  start `nfs_shift.exe --game_data_root="D:\path\to\shift.iso"`. A folder with `default.xex` works too.
 
 ## What works
 
 | | Android (ARM64) | Windows (x64) |
 |---|---|---|
 | Menus, first career race | Yes | Yes |
-| Speed in a race | 50 fps on average, up to 60 (Snapdragon 8s Gen 3) | 30 fps, the console's limit (RTX 3050 laptop) |
-| Picture | Correct | Washed out. `--shift_video.msaa=0` corrects it on Android and was not tried on Windows |
+| Speed in a race | 50 fps on average, up to 60 (Snapdragon 8s Gen 3) | 30 fps, the console's limit (RTX 3050 laptop). A higher limit works, but its speed was not measured |
+| Picture | Correct | Correct |
 | Sound | Yes | Not examined |
-| Cutscenes | Yes, with a button to skip them | In the sources, but not built and tried |
+| Cutscenes | Yes, with a button to skip them | Not tried |
+| Achievements | With RecompLauncher for Android | With RecompLauncher |
 | Controls | Touch, or a gamepad | Keyboard, or a gamepad |
-| Last tested | 26 December 2026 | 14 December 2026, before the work on Android |
+| Last tested | 2 January 2027 | 2 January 2027 |
 
 This is an early version. Only the test lap and the first race of the career have been played to the end, and gamepads were
 not tested with real hardware.
@@ -156,8 +164,9 @@ Build Tools with the Windows SDK, Python 3, and about 10 GB of free storage.
 Run in a terminal where `clang` is on `PATH`, from the repository root (PowerShell):
 
 ```powershell
-# 1. The SDK
+# 1. The SDK, with the changes of this project
 git clone --recursive --branch v0.15.0 https://github.com/rexglue/rexglue-sdk.git
+git -C rexglue-sdk apply ../sdk-patches/rexglue-v0.15.0-android.patch
 cmake -S rexglue-sdk --preset win-amd64
 cmake --build rexglue-sdk/out/build/win-amd64 --config Release --target install
 
@@ -174,6 +183,9 @@ cd ..
 
 # 4. Play
 powershell -ExecutionPolicy Bypass -File tools\run.ps1
+
+# Or make the download: a zip in project\out, without game files
+powershell -ExecutionPolicy Bypass -File tools\package.ps1
 ```
 
 > These steps are written from a working local setup and were not run again from a fresh clone. Please open an issue if one
@@ -192,7 +204,7 @@ A connected gamepad takes over from the keyboard. All keys are in [project/src/m
 ## What is next
 
 - A steady 60 fps on the phone, and the last small gaps in the sound
-- Reading the disc image itself, so that it does not have to be unpacked
+- Reading the disc image itself on phones too, so that it does not have to be unpacked
 - Testing the rest of the career: other tracks, cars and races with many opponents
 
 ## About
@@ -213,15 +225,17 @@ UPI ID: `punitr2007@okaxis`
 |---|---|
 | `project/` | Manifest, function overrides, the code written for this game |
 | `android/` | The Android app, build and test scripts |
-| `sdk-patches/` | Changes to ReXGlue v0.15.0 for Android |
-| `tools/` | Disc extraction and start scripts for Windows |
+| `sdk-patches/` | Changes to ReXGlue v0.15.0, most of them for speed on phones |
+| `tools/` | Scripts for Windows: unpack a disc, start the game, make the download |
+| `recomplauncher.json` | Tells [RecompLauncher](https://recomplauncher.com) how to set up and start the Windows version |
 | `docs/` | [Android guide](docs/android.md), [speed on a phone](docs/performance.md), [findings](docs/findings.md) |
 | `media/` | Pictures and video |
 
 ## Credits
 
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) does the recompilation and provides the runtime. Its GPU emulation
-derives from [Xenia](https://xenia.jp/). [SDL](https://libsdl.org/) handles window, input and sound. The idea of cutting the
+derives from [Xenia](https://xenia.jp/). Achievements reach RecompLauncher through
+[Recomp Achievements](https://github.com/elripalda/RecompAchievements). [SDL](https://libsdl.org/) handles window, input and sound. The idea of cutting the
 disc image shorter while extracting it is from [HatchZip](https://github.com/xevrion/hatchzip). The code and the documents
 here were written with the help of Claude, an AI tool.
 

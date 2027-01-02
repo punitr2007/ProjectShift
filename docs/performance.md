@@ -102,10 +102,24 @@ games are not affected. The Android app turns them on.
 | `gpu.vulkan.hoist_uploads`, `gpu.vulkan.merge_passes` | Fewer render passes |
 | `gpu.vulkan.resolve_to_texture` | Draws a finished target into the texture that reads it |
 | `gpu.vulkan.specialize_textures`, `gpu.vulkan.fast_pixel_math` | Smaller shaders |
+| `gpu.vulkan.fast_vertices` | Smaller vertex shaders. The middle one went from 1,271 to 374 instructions |
+| `gpu.vulkan.dynamic_rendering=false` | Render pass objects. The Adreno driver needs half the processor time for them |
 | `gpu.vulkan.clear_without_msaa` | Clears with the sample count of the target |
 | `gpu.vulkan.submission_thread` | Submits commands on a thread of its own |
 | `gpu.xenos.skip_transfers` | Leaves out copies the game draws over |
+| `gpu.xenos.swap_color_grade` | More contrast and saturation in the last step: `none`, `natural`, `vivid`, `strong` |
 
 The game's own part is in [project/src](../project/src/), as settings that start with `shift_video`: `scene_height`, `msaa`,
-`frame_rate`, `shadow_size`, `mirrors`, `reflections` and `motion_blur`. They work on Windows too, but were only tested on
-Android.
+`frame_rate`, `shadow_size`, `mirrors`, `reflections` and `motion_blur`. They work on Windows too.
+
+## The processor
+
+The game's code can be compiled with a profile of a race, which makes its work per frame 9 % less:
+
+1. Configure with `-DNFSSHIFT_PROFILE=generate`, build, install, drive, and go to the home screen. The game writes
+   `race.profraw` into its external files folder.
+2. `llvm-profdata merge race.profraw -o race.profdata`
+3. Configure with `-DNFSSHIFT_PROFILE=<path>/race.profdata` and build again.
+
+On a hot phone this does not raise the frame rate, as the GPU is the limit there. A race of five minutes stays at about 50 fps
+with the limit of 60.

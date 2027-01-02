@@ -90,11 +90,12 @@ moves as you change a setting.
 | Quality | Light, Balanced or Sharp. Sets resolution, shadows, mirrors, reflections, blur and filter together |
 | Frame rate limit | 30, 40 or 60 |
 | Resolution | 360 to 720 lines. Costs the most. Gauges and menus always have 720 |
-| Shadows | Coarse, medium, fine |
+| Shadows | Medium, fine |
 | Mirrors, car reflections | Off, half rate, full rate |
 | Motion blur | Off, on |
 | Texture filter | Off to 16x |
 | Smooth edges | FXAA on the finished picture |
+| Colours | As on the console, natural, vivid, strong |
 | Picture shape | 16:9, or fill the screen |
 | Show frame rate | A small number at the top of the screen |
 
@@ -107,6 +108,15 @@ moves as you change a setting.
 | Vibration | Off, on |
 
 Volume and language are on the third page. Everything else is in the game's own options.
+
+## RecompLauncher
+
+The app works by itself. Started from [RecompLauncher](https://recomplauncher.com) for Android, it has two things more:
+
+- **Achievements.** The game's own achievements show in the launcher. For that the app talks to the launcher on the same
+  device, which is why it has the permission for network access. It connects to nothing else.
+- **Backups of your saves.** The app keeps saves where no other app can read them, and lets only RecompLauncher in, whose
+  signature it checks.
 
 ## Controls
 

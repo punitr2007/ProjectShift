@@ -6,7 +6,7 @@ What was learnt about the game while porting it. For speed on a phone see [perfo
 
 The 3D picture was too bright and had little contrast, on Windows and Android, with Vulkan and with Direct3D 12. It comes
 with the four samples per pixel the game asks for. `--shift_video.msaa=0` draws the scene without them and the colours are
-right. The Android app always does that. On Windows it has not been tried, and why the samples cause it is not known.
+right, on both systems, so that is the default. Why the samples cause it is not known.
 
 ## How the game keeps time
 
