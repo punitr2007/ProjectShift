@@ -219,6 +219,13 @@ public final class MenuActivity extends Activity {
         extracting.start();
     }
 
+    /** RecompLauncher opens the app again for every session, also when it is still there. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
     private LinearLayout createNavigation() {
         LinearLayout navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.VERTICAL);
@@ -226,7 +233,8 @@ public final class MenuActivity extends Activity {
         TextView title = text("SHIFT", isLow ? 26 : 34, CHALK, NARROW);
         navigation.addView(title);
         drive = button("Drive", KERB, 0xFFFFFFFF, 24);
-        drive.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)));
+        drive.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)
+                .putExtra(GameActivity.EXTRA_SESSION, getIntent().getStringExtra(GameActivity.EXTRA_SESSION))));
         LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(isLow ? 44 : 64));
         wide.setMargins(0, px(isLow ? 2 : 12), 0, px(isLow ? 6 : 16));
         navigation.addView(drive, wide);

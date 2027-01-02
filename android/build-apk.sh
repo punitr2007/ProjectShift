@@ -23,6 +23,8 @@ mkdir -p app/src/main/assets
 (cd ../rexglue-sdk/out/install/win-amd64/licenses && for f in LICENSE excrypt/* FFmpeg/COPYING* glslang/* imgui/* libmspack/* \
   ProggyFonts/* SDL3/* simde/* spdlog/* stb/* tlsf/* tomlplusplus/* Vulkan-Headers/* VulkanMemoryAllocator/* xxHash/*; do
   name=${f%%/*}; [ "$name" = LICENSE ] && name="ReXGlue SDK"; printf '%s\n\n' "$name"; tr -d '\r' < "$f"; printf '\n\n'; done) > app/src/main/assets/licenses.txt
+(cd $NATIVE/_deps/rl_achievements-src && for f in LICENSE sdk/third_party/rcheevos/LICENSE sdk/third_party/cjson/LICENSE; do
+  tr -d '\r' < "$f"; printf '\n\n'; done) >> app/src/main/assets/licenses.txt
 for f in "$JNI"/*.so; do "$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe" --strip-unneeded "$f"; done
 JAVA_HOME="${JAVA_HOME:?set JAVA_HOME to a JDK 21}" "${GRADLE:-gradle}" --no-daemon -Pabi=$ABI ${RACE_TEST:+-PraceTest} :app:assemble$BUILD
 ls -l app/build/outputs/apk/*/*.apk

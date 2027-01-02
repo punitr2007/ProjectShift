@@ -43,7 +43,7 @@ class Options {
             "Lines of the 3D picture. This costs the most. Gauges and menus always have 720.", "576",
             "360", "360", "432", "432", "504", "504", "576", "576", "648", "648", "720", "720");
     static final Option SHADOWS = new Option("shadows", "shift_video.shadow_size", "Shadows",
-            "How fine the edges of shadows are.", "1024", "256", "Coarse", "512", "Medium", "1024", "Fine");
+            "How fine the edges of shadows are.", "1024", "512", "Medium", "1024", "Fine");
     static final Option MIRRORS = new Option("mirrors", "shift_video.mirrors", "Mirrors",
             "How often the view behind you is drawn.", "2", EVERY_NTH_FRAME);
     static final Option REFLECTIONS = new Option("reflections", "shift_video.reflections", "Car reflections",
@@ -54,6 +54,9 @@ class Options {
             "Keeps the road ahead sharp.", "2", "1", "Off", "2", "2x", "3", "4x", "4", "8x", "5", "16x");
     static final Option EDGES = new Option("edges", "gpu.xenos.swap_post_effect", "Smooth edges",
             "Softens jagged lines in the finished picture (FXAA).", "none", "none", "Off", "fxaa", "On");
+    static final Option COLORS = new Option("colors", "gpu.xenos.swap_color_grade", "Colours",
+            "The game has pale colours. This adds contrast and saturation.", "vivid",
+            "none", "As on the console", "natural", "Natural", "vivid", "Vivid", "strong", "Strong");
     static final Option SHAPE = new Option("shape", "gpu.xenos.present_letterbox", "Picture shape",
             "The game is made for 16:9. A wider screen can stretch it.", "true",
             "true", "16:9", "false", "Fill the screen");
@@ -78,11 +81,10 @@ class Options {
     static final Option VOLUME = new Option("volume", "apu.gain", "Volume", "Of the whole game.", "1.0",
             "0.0", "Off", "0.25", "25 %", "0.5", "50 %", "0.75", "75 %", "1.0", "100 %");
     static final Option LANGUAGE = new Option("language", "kernel.user_language", "Language",
-            "Texts of the game. Speech is English, French or German.", "1",
-            "1", "English", "3", "Deutsch", "4", "Français", "5", "Español", "6", "Italiano", "9", "Português",
-            "11", "Polski", "12", "Русский", "2", "日本語", "7", "한국어", "8", "繁體中文");
+            "Of the texts, and of the speech where your disc has it.", "1",
+            "1", "English", "3", "Deutsch", "4", "Français", "5", "Español", "6", "Italiano", "11", "Polski", "12", "Русский");
 
-    static final Option[] GRAPHICS = {FRAME_RATE, RESOLUTION, SHADOWS, MIRRORS, REFLECTIONS, BLUR, FILTER, EDGES,
+    static final Option[] GRAPHICS = {FRAME_RATE, RESOLUTION, SHADOWS, MIRRORS, REFLECTIONS, BLUR, FILTER, EDGES, COLORS,
         SHAPE, COUNTER};
     static final Option[] CONTROLS = {STEERING, SENSITIVITY, OVERLAY, SIZE, OPACITY, VIBRATION};
     static final Option[] SOUND = {VOLUME, LANGUAGE};

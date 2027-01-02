@@ -31,6 +31,7 @@
 #include <rex/ui/ui_system.h>
 
 #include "generated/default/nfs_shift_init.h"
+#include "achievements.h"
 #include "race_start.h"
 #include "video_options.h"
 
@@ -184,7 +185,7 @@ class ShiftVideoSettings final : public rex::SettingOwner {
               "Most frames per second. The console game stops at 30. Its clock and physics do not depend on it",
               rex::Allowed("30", "40", "45", "60", "90", "120"), rex::kRequiresRestart);
   REX_SETTING(i32, shadow_size, 1024, "Width and height of the shadow maps, 1024 on the console",
-              rex::Allowed("1024", "512", "256"), rex::kRequiresRestart);
+              rex::Allowed("1024", "512"), rex::kRequiresRestart);
   REX_SETTING(i32, mirrors, 1, "Draw the mirrors' picture in every nth frame, 0 for never", rex::Range{0, 4},
               rex::kRequiresRestart);
   REX_SETTING(i32, reflections, 1, "Renew the surroundings the cars reflect in every nth frame, 0 for never",
@@ -336,8 +337,18 @@ class NfsShiftApp : public rex::app::TitleApp {
   rex::Result<void> OnConfigure(rex::SettingsRegistry& settings) override {
     REX_TRY_VOID(settings.Register(shift_input_));
     REX_TRY_VOID(settings.Register(shift_video_));
+    // RecompLauncher keeps all files of a game in one folder, which it moves, backs up and removes with the game.
+    if (const char* data = std::getenv("RECOMPLAUNCHER_DATA"); data && *data) {
+      REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, "app.root", data));
+      REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, "app.cache_root", "{app.root}/cache"));
+    }
     // Android only has Vulkan, so use it on every platform. --gpu.driver=d3d12 still overrides.
     REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, "gpu.driver", "vulkan"));
+    // With the console's four samples per pixel the colours are washed out, see docs/findings.md.
+    REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, "shift_video.msaa", "0"));
+    // By default the game gets 480 MB, like on the console. It can need a little more when it goes from a race back to the
+    // menu, and crashes when it does not get it.
+    REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, "runtime.title_memory_mb", "0"));
     // Support both SDL3 and Windows XInput gamepads in priority order.
 #if REX_PLATFORM_WIN32
     REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, "hid.drivers", "sdl3,xinput"));
@@ -371,6 +382,10 @@ class NfsShiftApp : public rex::app::TitleApp {
       REX_TRY_VOID(GetGraphics().GetSettings().vblank_rate.Set(rex::SettingLayer::kRuntime, 2.0 * frame_rate));
     }
     g_is_ai_driving = shift_input_.ai_driver.Get() || !shift_input_.benchmark.Get().empty();
+    achievements_.Start(title.GetAchievementManager());
+    if (g_is_ai_driving || shift_input_.start_in_race.Get() || !shift_input_.script.Get().empty()) {
+      achievements_.SetCasual("test_run");
+    }
     title_ = &title;
     return TitleApp::OnTitleLaunch(title);
   }
@@ -418,6 +433,14 @@ class NfsShiftApp : public rex::app::TitleApp {
       RunScript(seconds);
       RunBootPresses(seconds);
       SyncModeOnUIThread();
+      if (const bool is_quiet = achievements_.Update(); is_quiet != is_quiet_) {
+        is_quiet_ = is_quiet;
+        if (auto set = REX_SETTINGS().SetText(rex::SettingLayer::kRuntime, "ui.achievement_toasts",
+                                              is_quiet ? "false" : "true");
+            !set) {
+          REXSYS_WARN("achievements: {}", set.error().GetDescription());  // An SDK without our patch. Both messages show.
+        }
+      }
       if (!shift_input_.benchmark.Get().empty()) {
         RunBenchmark();
       }
@@ -433,6 +456,11 @@ class NfsShiftApp : public rex::app::TitleApp {
         last_audio_gaps = audio.underruns;
       }
     }
+  }
+
+  void OnTitleUnload(rex::kernel::TitleRuntime& title) override {
+    achievements_.Stop();
+    TitleApp::OnTitleUnload(title);
   }
 
   void OnStop() override {
@@ -633,6 +661,8 @@ class NfsShiftApp : public rex::app::TitleApp {
   std::atomic<bool> is_benchmark_done_ = false;
   ShiftInputSettings shift_input_;
   ShiftVideoSettings shift_video_;
+  LauncherAchievements achievements_;
+  bool is_quiet_ = false;
   std::vector<ScriptStep> script_;
   bool boot_key_down_ = false;
   rex::VirtualKey boot_key_ = rex::VirtualKey::kSpace;
@@ -649,6 +679,10 @@ REX_TITLE_APP(NfsShiftApp)
 
 #if REX_PLATFORM_ANDROID
 // GameActivity.java. Called on Android's UI thread.
+#ifdef NFSSHIFT_WRITE_PROFILE
+extern "C" void __llvm_profile_set_filename(const char*);
+extern "C" int __llvm_profile_write_file();
+#endif
 extern "C" JNIEXPORT jfloat JNICALL Java_local_nfsshift_recomp_GameActivity_getFrameRate(JNIEnv*, jclass) {
   NfsShiftApp* app = NfsShiftApp::GetInstance();
   return app ? jfloat(app->GetFrameRate()) : 0.0f;
@@ -665,5 +699,12 @@ extern "C" JNIEXPORT void JNICALL Java_local_nfsshift_recomp_GameActivity_setInB
   if (NfsShiftApp* app = NfsShiftApp::GetInstance()) {
     app->SetInBackground(in_background);
   }
+#ifdef NFSSHIFT_WRITE_PROFILE
+  if (in_background) {
+    const std::string path = std::string(std::getenv("XDG_DATA_HOME")) + "/race.profraw";
+    __llvm_profile_set_filename(path.c_str());
+    __llvm_profile_write_file();
+  }
+#endif
 }
 #endif

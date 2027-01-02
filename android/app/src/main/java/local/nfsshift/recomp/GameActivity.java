@@ -33,6 +33,8 @@ import java.util.Locale;
 public class GameActivity extends SDLActivity {
     /** Boolean extra: measure the phone in the first race, write the result file and close. */
     static final String EXTRA_MEASURE = "measure";
+    /** String extra from RecompLauncher: where it listens for achievements on this device. */
+    static final String EXTRA_SESSION = "RL_SESSION";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable watch = this::watch;
@@ -60,6 +62,10 @@ public class GameActivity extends SDLActivity {
             Os.setenv("XDG_CONFIG_HOME", files + "/config", true);
             // SDL rotated the window to portrait on its own; the game and the controls are landscape only.
             Os.setenv("SDL_ORIENTATIONS", "LandscapeLeft LandscapeRight", true);
+            String session = getIntent().getStringExtra(EXTRA_SESSION);
+            if (session != null) {
+                Os.setenv(EXTRA_SESSION, session, true);
+            }
         } catch (ErrnoException e) {
             throw new IllegalStateException(e);
         }
@@ -276,15 +282,12 @@ public class GameActivity extends SDLActivity {
                 "--gpu.vulkan.resolve_to_texture=true",
                 "--gpu.vulkan.specialize_textures=1",
                 "--gpu.vulkan.fast_pixel_math=1",
+                "--gpu.vulkan.fast_vertices=1",
                 "--gpu.vulkan.clear_without_msaa=1",
                 "--gpu.vulkan.submission_thread=true",
+                // The Adreno driver builds and frees objects for every pass otherwise, half the work of that thread.
+                "--gpu.vulkan.dynamic_rendering=false",
                 "--gpu.xenos.skip_transfers=2",
-                // The scene drawn once with one sample per pixel instead of three times with four. This also
-                // corrects the washed out colours.
-                "--shift_video.msaa=0",
-                // By default the game gets 480 MB, like on the console. It can need a little more when it goes from a race
-                // back to the menu, and crashes when it does not get it.
-                "--runtime.title_memory_mb=0",
                 // The game's audio threads go first.
                 "--runtime.ignore_thread_priorities=false",
                 // The touch controls are a gamepad too, and a real one next to it is not a second player.

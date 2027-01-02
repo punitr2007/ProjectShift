@@ -1,6 +1,7 @@
 // nfs_shift - ReXGlue Recompiled Project
 
 #include "generated/default/nfs_shift_funcs.h"
+#include "achievements.h"
 #include "race_start.h"
 #include "video_options.h"
 
@@ -176,6 +177,16 @@ REX_HOOK_RAW(sub_82694688) {
     __imp__sub_82694688(ctx, base);
   } else {
     ctx.r3.u64 = 0;
+  }
+}
+
+// Opens, makes or replaces something the player keeps (r5: type at +4, 1 for a saved game). The last four bits of r6 say
+// how, and 3 opens only what exists.
+REX_HOOK_RAW(sub_826EFFA0) {
+  const bool opens_save = ctx.r5.u32 != 0 && REX_LOAD_U32(ctx.r5.u32 + 4) == 1 && (ctx.r6.u32 & 0xF) == 3;
+  __imp__sub_826EFFA0(ctx, base);
+  if (opens_save) {
+    OnSaveOpened();
   }
 }
 

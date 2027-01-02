@@ -3,6 +3,11 @@
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only to tell RecompLauncher on the same device about achievements. Nothing leaves the device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries>
+        <package android:name="com.recomplauncher.app" />
+    </queries>
 
     <application
         android:label="${name}"
@@ -14,6 +19,7 @@
         <activity
             android:name=".MenuActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
@@ -31,5 +37,14 @@
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
+        <!-- Lets RecompLauncher, and no other app, back up the saves. The game has to keep them where no app can look. -->
+        <provider
+            android:name="com.recomplauncher.savedoor.RecompSaveDoor"
+            android:authorities="${applicationId}.recompsaves"
+            android:exported="true">
+            <meta-data
+                android:name="recomplauncher.saves"
+                android:value="{external}/config/nfs_shift/user/B13EBABEBABEBABE;{external}/config/nfs_shift/user/achievements" />
+        </provider>
     </application>
 </manifest>

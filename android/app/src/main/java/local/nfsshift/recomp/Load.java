@@ -16,7 +16,7 @@ final class Load {
         float lines = options.getInt(Options.RESOLUTION);
         float cost = 15.2f + 7.6f * lines * lines * 16 / 9 / 1e6f;
         int shadows = options.getInt(Options.SHADOWS);
-        cost -= shadows == 1024 ? 0 : shadows == 512 ? 0.9f : 1.2f;
+        cost -= shadows == 1024 ? 0 : 0.9f;
         cost += getChange(options.getInt(Options.MIRRORS), 0.45f) + getChange(options.getInt(Options.REFLECTIONS), 0.15f);
         cost -= options.isOn(Options.BLUR) ? 0 : 0.1f;
         cost += 0.35f * Math.max(options.getInt(Options.FILTER) - 2, 0);
