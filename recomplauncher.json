@@ -1,0 +1,113 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "ProjectShift",
+  "repo": "punitr2007/ProjectShift",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Need for Speed: SHIFT disc for the Xbox 360, European (PAL) version: its disc image (.iso), or its folder with default.xex.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
+      "check": { "file": "default.xex", "xdvdfs": "default.xex", "ids": ["454108B4"] }
+    }
+  ],
+  "start": {
+    "program": ["nfs_shift.exe"],
+    "args": ["--game_data_root={input:game}"],
+    "opens": "game"
+  },
+  "saves": ["{data}/user/B13EBABEBABEBABE", "{data}/user/achievements/"],
+  "folders": {
+    "data": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "settings": [
+    {
+      "id": "window", "label": "Window", "in": "args", "group": "Picture",
+      "choices": [
+        { "label": "Fullscreen", "args": [] },
+        { "label": "Windowed", "args": ["--ui.fullscreen=false"] }
+      ]
+    },
+    {
+      "id": "resolution", "label": "Resolution", "in": "args", "group": "Picture",
+      "help": "What the game draws at. 720p is the console's own. 1440p is much sharper, but needs a fast graphics card: an RTX 3050 in a laptop gets about 22 frames per second.",
+      "choices": [
+        { "label": "720p", "args": [] },
+        { "label": "1440p", "args": ["--gpu.resolution_scale_x=2", "--gpu.resolution_scale_y=2"] }
+      ]
+    },
+    {
+      "id": "frame_rate", "label": "Frame rate", "in": "args", "group": "Picture",
+      "help": "The most frames per second. The console stops at 30. The speed of the game does not change with it.",
+      "choices": [
+        { "label": "30", "args": [] },
+        { "label": "60", "args": ["--shift_video.frame_rate=60"] },
+        { "label": "120", "args": ["--shift_video.frame_rate=120"] }
+      ]
+    },
+    {
+      "id": "edges", "label": "Smooth edges", "in": "args", "group": "Picture",
+      "help": "Softens jagged lines in the finished picture (FXAA).",
+      "choices": [
+        { "label": "Off", "args": [] },
+        { "label": "On", "args": ["--gpu.xenos.swap_post_effect=fxaa"] }
+      ]
+    },
+    {
+      "id": "colors", "label": "Colours", "in": "args", "group": "Picture",
+      "help": "The game has pale colours. This adds contrast and saturation.",
+      "choices": [
+        { "label": "As on the console", "args": [] },
+        { "label": "Natural", "args": ["--gpu.xenos.swap_color_grade=natural"] },
+        { "label": "Vivid", "args": ["--gpu.xenos.swap_color_grade=vivid"] },
+        { "label": "Strong", "args": ["--gpu.xenos.swap_color_grade=strong"] }
+      ]
+    },
+    {
+      "id": "filter", "label": "Texture filter", "in": "args", "group": "Picture",
+      "help": "Keeps the road ahead sharp.",
+      "choices": [
+        { "label": "4x", "args": [] },
+        { "label": "8x", "args": ["--gpu.anisotropic_override=4"] },
+        { "label": "16x", "args": ["--gpu.anisotropic_override=5"] }
+      ]
+    },
+    {
+      "id": "blur", "label": "Motion blur", "in": "args", "group": "Picture",
+      "help": "Blurs the track at speed.",
+      "choices": [
+        { "label": "On", "args": [] },
+        { "label": "Off", "args": ["--shift_video.motion_blur=false"] }
+      ]
+    },
+    {
+      "id": "language", "label": "Language", "in": "args", "group": "Game",
+      "help": "Of the texts, and of the speech where your disc has it.",
+      "choices": [
+        { "label": "English", "args": [] },
+        { "label": "Deutsch", "args": ["--kernel.user_language=3"] },
+        { "label": "Français", "args": ["--kernel.user_language=4"] },
+        { "label": "Español", "args": ["--kernel.user_language=5"] },
+        { "label": "Italiano", "args": ["--kernel.user_language=6"] },
+        { "label": "Polski", "args": ["--kernel.user_language=11"] },
+        { "label": "Русский", "args": ["--kernel.user_language=12"] }
+      ]
+    },
+    {
+      "id": "vibration", "label": "Vibration", "in": "args", "group": "Game",
+      "help": "In the controller.",
+      "choices": [
+        { "label": "On", "args": [] },
+        { "label": "Off", "args": ["--hid.vibration=false"] }
+      ]
+    }
+  ],
+  "actions": [
+    { "id": "logs", "label": "Logs", "help": "What the game wrote on its last runs. Attach the newest one when you report a problem.", "open": "logs" },
+    { "id": "cache", "label": "Shader cache", "help": "Shaders the game has built. Clear it only if the picture looks wrong after an update.", "clear": "data/cache" }
+  ],
+  "system": {
+    "windows": { "version": "10", "graphics": { "vulkan": "1.0" } }
+  }
+}
